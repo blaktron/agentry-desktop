@@ -1,6 +1,14 @@
 {
   "versions": [
     {
+      "version": "0.7.52",
+      "highlights": [
+        "A model that keeps repeating calls it already made is told, then given a summary of its work, then stopped.",
+        "A long task on a model server of your own is summarised well before a very large context window fills.",
+        "A tool call with a near-miss path or argument is taken as meant, or answered with the names that are there."
+      ]
+    },
+    {
       "version": "0.7.51",
       "highlights": [
         "The Assistant's remote servers, such as Fastmail or the AWS MCP Server, keep working when a chat stays open for hours."
