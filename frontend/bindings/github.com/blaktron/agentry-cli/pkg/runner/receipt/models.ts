@@ -235,6 +235,16 @@ export enum ReasonCode {
     ReasonAnswerCut = "answer-cut",
 
     /**
+     * ReasonModelRefused: the model declined to answer, or its provider's
+     * filter withheld the reply (agent; exit 14). Detail: the area of the
+     * provider's policy the reply fell under, where it named one
+     * (RefusalCategories; RefusalOther for one this list does not hold).
+     * The run is not started again: the same conversation would be
+     * refused again. What the provider said is in the receipts.
+     */
+    ReasonModelRefused = "model-refused",
+
+    /**
      * ReasonHostRefused: a target host the person named was not reached
      * (prepare or infra). Names: the host questions' ids; Detail: why (Host*).
      * Never the host's name or address: those are the person's.
