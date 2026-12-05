@@ -164,6 +164,9 @@ type RunProgress struct {
 	// engine is starting: its budgets are known from here, and StartedAt is
 	// this moment, so the clock measures the run against its own timeout.
 	Prepared bool `json:"prepared"`
+	// Status is what the run is doing, from its harness's events; nil
+	// until the harness has said something the page can show.
+	Status *RunStatus `json:"status,omitempty"`
 }
 
 // RunLine is one line of a run's log, with the run's id.
