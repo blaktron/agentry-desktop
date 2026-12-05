@@ -6,6 +6,10 @@
 //                     turns and tokens over its folded log; Stop the run and
 //                     Run in the background
 //   #run-card         the same run shrunk to its corner card: Stop and Open
+//   #run-card-status  the card of a run whose harness reports what it is
+//                     doing: the checklist step in progress, the tool being
+//                     called, the conversation's size against the window,
+//                     the cost
 //   #run-stopped      a run stopped from its card: the card says so, Dismiss
 //   #run-finished     the dialog once it is over: the result first, the
 //                     files, Run details; Back to the setup and Dismiss
@@ -181,10 +185,13 @@ hosted.lost = {
   downloadError: "lost touch with the registry while the run was running (read the run: the registry answered 503 (HTTP 503)); follow it again to see how it ends",
 };
 const started = Date.now() - 134_000;
+const doing = hash === "run-card-status"
+  ? { status: { step: "Read the incident channel export", stepsOpen: 3, steps: 4, calling: "fs_read", contextTokens: 41_200, contextLimit: 200_000, costUsd: 0.314 } }
+  : {};
 const reports = [
   { runId: RUN_ID, ref: REF, startedAt: started, timeoutSeconds: 0, maxTurns: 0, turns: 0, inputTokens: 0, outputTokens: 0, prepared: false },
   { runId: RUN_ID, ref: REF, startedAt: started, timeoutSeconds: 900, maxTurns: 60, turns: 0, inputTokens: 0, outputTokens: 0, prepared: true },
-  { runId: RUN_ID, ref: REF, startedAt: started, timeoutSeconds: 900, maxTurns: 60, turns: 7, inputTokens: 48_210, outputTokens: 3_904, prepared: true },
+  { runId: RUN_ID, ref: REF, startedAt: started, timeoutSeconds: 900, maxTurns: 60, turns: 7, inputTokens: 48_210, outputTokens: 3_904, prepared: true, ...doing },
 ];
 const lines = [
   "using verified install demo1/incident-summarizer@1.2.0",
@@ -480,7 +487,7 @@ function Shell({ children }: { children: React.ReactNode }) {
 
 function Preview() {
   const [corner, setCorner] = useState<HTMLElement | null>(null);
-  const card = hash === "run-card" || hash === "run-stopped" || hash === "run-card-stacked" || hash === "run-queue" || hash === "runs-many" || hash === "hosted-card-stacked";
+  const card = hash === "run-card" || hash === "run-card-status" || hash === "run-stopped" || hash === "run-card-stacked" || hash === "run-queue" || hash === "runs-many" || hash === "hosted-card-stacked";
   return (
     <CornerHost.Provider value={corner}>
       <div data-preview="runs">
