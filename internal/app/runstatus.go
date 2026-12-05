@@ -1,13 +1,13 @@
 package app
 
 import (
+	"strings"
 	"sync"
 	"time"
 	"unicode"
 
 	"github.com/blaktron/agentry-cli/pkg/runner/adapter"
 	"github.com/blaktron/agentry-cli/pkg/runner/status"
-	"strings"
 )
 
 // runStatusEvery is the least time between two status reports of one run:
