@@ -1,6 +1,15 @@
 {
   "versions": [
     {
+      "version": "0.7.53",
+      "highlights": [
+        "A run's card now shows what it is doing: the checklist step, the tool it is calling, its context use and its cost.",
+        "On the Agentry harness, the calls in one reply that only read now run together, so a task takes fewer requests.",
+        "A run with a time limit is told when its time is nearly used and asked for its answer before it is stopped.",
+        "Every harness's instructions now say when a task is done and to finish it rather than stop to report progress."
+      ]
+    },
+    {
       "version": "0.7.52",
       "highlights": [
         "A model that keeps repeating calls it already made is told, then given a summary of its work, then stopped.",
