@@ -4,6 +4,7 @@
 // another run, or of this run after it ended, changes nothing.
 import type * as app from "../bindings/github.com/blaktron/agentry-desktop/internal/app/models";
 import type { JobProgress, Tone } from "./jobProgress";
+import type { RunStatus } from "./runStatus";
 import { MAX_RUN_LOG_LINES, addLine, droppedNote, logLines } from "./runLog";
 
 /** How far a run on this computer has got, as Go reports it
@@ -11,7 +12,7 @@ import { MAX_RUN_LOG_LINES, addLine, droppedNote, logLines } from "./runLog";
  *  the run's id and the release. Until it is prepared its budgets are zero
  *  and its clock counts the preparation; once prepared, the clock starts
  *  again and measures the run against its own timeout. */
-export type RunProgress = JobProgress & { runId: string; ref: string; prepared: boolean };
+export type RunProgress = JobProgress & { runId: string; ref: string; prepared: boolean; status?: RunStatus };
 
 /** One line of a run's log, with its id (runner:run-line). */
 export type RunLine = { runId: string; line: string };
