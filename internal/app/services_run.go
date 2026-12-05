@@ -1345,6 +1345,12 @@ func (r *RunAPI) runAgentBody(h runHooks, reg, ref, task string, inputPaths []st
 	agentw := r.runLineWriter(live.id)
 	agentw.also = live.keep
 	agentLog := newRunEventLog(func(line string) { _, _ = agentw.Write([]byte(line + "\n")) })
+	// What the run is doing reaches the page as well, at a pace the page
+	// can follow.
+	statusFeed := newRunStatusFeed(time.Duration(timeoutSec)*time.Second, func(st *RunStatus) {
+		meter.Set(func(p *RunProgress) bool { p.Status = st; return true })
+	})
+	defer statusFeed.Stop()
 	// A file an agent's run answers a question with is a file in its share
 	// folder, judged as its input files are, since no dialog picked it.
 	pathPicked := r.app.requirePicked
@@ -1359,7 +1365,7 @@ func (r *RunAPI) runAgentBody(h runHooks, reg, ref, task string, inputPaths []st
 	res, err := r.runEngine(ctx, run.Request{
 		OnBudgets:          budgetsOf(meter),
 		OnUsage:            usage,
-		OnEvent:            agentLog.Receive,
+		OnEvent:            eventsTo(agentLog.Receive, statusFeed.Receive),
 		RunID:              live.id,
 		InFlightDir:        r.inFlightDir(),
 		Registry:           reg,

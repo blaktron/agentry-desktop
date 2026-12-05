@@ -25,6 +25,6 @@ export const STATES: string[] = [
   "/knowledge.html#knowledge", "/knowledge.html#knowledge-local", "/knowledge.html#knowledge-cloud",
   "/drafts.html#draft-local", "/drafts.html#draft-landed", "/drafts.html#draft-failed",
   "/reviews.html#validate", "/reviews.html#review-running", "/reviews.html#report-held",
-  "/runs.html#run-running", "/runs.html#run-finished", "/runs.html#run-failed", "/runs.html#hosted-running",
+  "/runs.html#run-running", "/runs.html#run-card-status", "/runs.html#run-finished", "/runs.html#run-failed", "/runs.html#hosted-running",
   "/runs.html#chat-local-queued", "/pages.html?queued=1", "/pages.html?homeagent=assistant&queued=long",
 ];

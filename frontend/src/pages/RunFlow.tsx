@@ -27,7 +27,7 @@ import { useState } from "react";
 import * as RunAPI from "../../bindings/github.com/blaktron/agentry-desktop/internal/app/runapi";
 import { failureOf, localFailureInput, reportText } from "../failedRun";
 import { type LocalRun, type QueuedRun, headlineOf, outcome, queuedLine, runsCardShown, runsCardTitle, shownLog, WAITING_SHOWN, waitingShown } from "../localRun";
-import { BytesBar, CornerCard, ProgressView, StepBar, StopButton } from "../progress";
+import { BytesBar, CornerCard, ProgressView, RunStatusLine, StepBar, StopButton } from "../progress";
 import { type RunSetup, backToSetup, cancelQueuedRun, dismissLocalRun, showLocalRun, stopLocalRun, useLocalRun } from "../runs";
 import { Button } from "../ui";
 import { bytesProgress, stepProgress } from "../bytesProgress";
@@ -245,5 +245,10 @@ function FollowedRun({ onBackToSetup, onRunAgain, onReport, initialMinimized, ca
 // form names the turns after the clock. Its budgets arrive once the run is
 // prepared; until then the clock runs with no limit shown.
 function RunProgressView({ r, compact }: { r: LocalRun; compact?: boolean }) {
-  return <ProgressView progress={r.progress} job="run" compact={compact} fact={(p) => (p.turns === 1 ? "1 turn" : `${p.turns} turns`)} />;
+  return (
+    <>
+      <ProgressView progress={r.progress} job="run" compact={compact} fact={(p) => (p.turns === 1 ? "1 turn" : `${p.turns} turns`)} />
+      <RunStatusLine status={r.progress?.status} />
+    </>
+  );
 }

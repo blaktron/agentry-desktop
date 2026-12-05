@@ -13,6 +13,7 @@ import { progressTokens } from "./usage";
 import { Button } from "./primitives";
 import { RevealText } from "./reveal";
 import { bytesShare, bytesWords, type BytesProgress } from "./bytesProgress";
+import { ANNOUNCE_EVERY_MS, announceAfter, statusLine, type RunStatus } from "./runStatus";
 
 /** The corner the running flows' cards stack in; App provides it. */
 export const CornerHost = createContext<HTMLElement | null>(null);
@@ -129,6 +130,39 @@ export function ProgressView<P extends JobProgress>({ progress, job, compact, fa
         )}
       </dl>
     </div>
+  );
+}
+
+/** What a run under way is doing, as one line (statusLine). The visible line
+ *  follows the run as it changes; a screen reader is told it in a region of
+ *  its own, at most once every `every` milliseconds, with the newest line
+ *  when the interval is over. Nothing renders before the run reports one. */
+export function RunStatusLine({ status, every = ANNOUNCE_EVERY_MS }: { status: RunStatus | null | undefined; every?: number }) {
+  const line = statusLine(status);
+  const [said, setSaid] = useState("");
+  const lastSaid = useRef<number | null>(null);
+  const latest = useRef(line);
+  latest.current = line;
+  useEffect(() => {
+    if (!line) return;
+    const wait = announceAfter(lastSaid.current, Date.now(), every);
+    const say = () => {
+      lastSaid.current = Date.now();
+      setSaid(latest.current);
+    };
+    if (wait === 0) {
+      say();
+      return;
+    }
+    const t = setTimeout(say, wait);
+    return () => clearTimeout(t);
+  }, [line, every]);
+  if (!line) return null;
+  return (
+    <>
+      <p className="small muted selectable" aria-live="off" data-run-status>{line}</p>
+      <p className="sr-only" role="status" data-run-status-said>{said}</p>
+    </>
   );
 }
 
