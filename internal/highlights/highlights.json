@@ -3,8 +3,8 @@
     {
       "version": "0.7.54",
       "highlights": [
-        "Runs started in the app can take tool results up to a fifth of the model's context window before they are cut.",
-        "Reading a long web page in a run gives one result, scanned in parts, and goes on from where it stopped.",
+        "On a model server of your own, runs on the Agentry harness summarise at 70% of the model's window, not 160,000 tokens.",
+        "Runs keep tool results up to a fifth of the model's window and read a long web page as one result, in parts.",
         "Meeting notes use the newest releases of their transcription and speaker engines.",
         "The app and everything it is built on moved to their newest releases."
       ]

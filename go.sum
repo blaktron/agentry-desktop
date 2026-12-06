@@ -79,8 +79,8 @@ github.com/aymanbagabas/go-osc52/v2 v2.0.1 h1:HwpRHbFMcZLEVr42D4p7XBqjyuxQH5SMiE
 github.com/aymanbagabas/go-osc52/v2 v2.0.1/go.mod h1:uYgXzlJ7ZpABp8OJ+exZzJJhRNQ2ASbcXHWsFqH8hp8=
 github.com/blaktron/agentry v0.7.18 h1:4ALND+oVE5mwBGzEeGf4nPKn+zQyL/b8Xx4EbwlN9ok=
 github.com/blaktron/agentry v0.7.18/go.mod h1:tu5SMxgqjoSZ8dn2RbxqCoBffH/DNxq1isev1bGrxoQ=
-github.com/blaktron/agentry-cli v0.7.67 h1:men9hZZdOcfFeV4WniJ6tSdc+RTso/LhtF/hyXrUqJw=
-github.com/blaktron/agentry-cli v0.7.67/go.mod h1:3azNHmS4d8PdryAbHrchE8EJNSbTKecR8niyKwLi4BQ=
+github.com/blaktron/agentry-cli v0.7.68 h1:69nWQH593rhdteTixwk8vgOUXcXCFWSQ078gVBsRu4M=
+github.com/blaktron/agentry-cli v0.7.68/go.mod h1:3azNHmS4d8PdryAbHrchE8EJNSbTKecR8niyKwLi4BQ=
 github.com/bmatcuk/doublestar v1.1.1/go.mod h1:UD6OnuiIn0yFxxA2le/rnRU1G4RaI4UvFv1sNto9p6w=
 github.com/cenkalti/backoff/v4 v4.3.0 h1:MyRJ/UdXutAwSAT+s3wNd7MfTIcy71VQueUuFK343L8=
 github.com/cenkalti/backoff/v4 v4.3.0/go.mod h1:Y3VNntkOUPxTVeUxJ/G5vcM//AlwfmyYozVcomhLiZE=
