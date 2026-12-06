@@ -1,6 +1,15 @@
 {
   "versions": [
     {
+      "version": "0.7.54",
+      "highlights": [
+        "Runs started in the app can take tool results up to a fifth of the model's context window before they are cut.",
+        "Reading a long web page in a run gives one result, scanned in parts, and goes on from where it stopped.",
+        "Meeting notes use the newest releases of their transcription and speaker engines.",
+        "The app and everything it is built on moved to their newest releases."
+      ]
+    },
+    {
       "version": "0.7.53",
       "highlights": [
         "A run's card now shows what it is doing: the checklist step, the tool it is calling, its context use and its cost.",
