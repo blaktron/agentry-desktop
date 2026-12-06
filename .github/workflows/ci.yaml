@@ -28,7 +28,7 @@ permissions:
 # gitleaks_${GITLEAKS_VERSION}_checksums.txt.
 env:
   GOLANGCI_LINT_VERSION: v2.15.0
-  GOVULNCHECK_VERSION: v1.9.0
+  GOVULNCHECK_VERSION: v1.10.0
   GITLEAKS_VERSION: 8.30.1
   GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
 
@@ -65,16 +65,16 @@ jobs:
       - run: python3 -m pip install --quiet --disable-pip-version-check pyyaml==6.0.3
       - name: no fork-reachable job on a self-hosted runner
         run: make workflows-check
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           # The runner shares one persistent host module cache with every other
           # runner; restoring the Actions cache over it is slow and left partial
           # modules that broke `go mod verify`.
           cache: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 26.13.0
+          node-version: 26.14.0
           # setup-node v5+ caches through GitHub's store on its own when
           # package.json names a package manager; the runners keep npm's cache
           # on the host instead.
@@ -155,14 +155,14 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           # Shared persistent host module cache; see check.
           cache: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 26.13.0
+          node-version: 26.14.0
           # setup-node v5+ caches through GitHub's store on its own when
           # package.json names a package manager; the runners keep npm's cache
           # on the host instead.
@@ -225,9 +225,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 26.13.0
+          node-version: 26.14.0
           package-manager-cache: false
       - run: cd frontend && npm ci --no-audit --no-fund
       - name: accessibility in a browser (axe, forced colours, keyboard)
@@ -252,7 +252,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           # The runner shares one persistent host module cache with every other
@@ -328,13 +328,13 @@ jobs:
           # after the job. Nothing here fetches with it;
           # the private modules go through the job-scoped rewrite below.
           persist-credentials: false
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           cache: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 26.13.0
+          node-version: 26.14.0
           # setup-node v5+ caches through GitHub's store on its own when
           # package.json names a package manager; the runners keep npm's cache
           # on the host instead.

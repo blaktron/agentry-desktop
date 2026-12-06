@@ -34,7 +34,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 VERSION="${DESKTOP_VERSION:-0.0.0-dev}"
-NFPM_VERSION=v2.47.0
+NFPM_VERSION=v2.49.0
 
 # pkgversion <describe> — the package manager's spelling of the version.
 pkgversion() {
