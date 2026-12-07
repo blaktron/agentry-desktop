@@ -24,6 +24,12 @@ package app
 // A pack a test makes is deleted, here and in Agentry. A voice made on this
 // computer stays in the test's own runner home; one made In Agentry is the
 // account's newest version, waiting for AI Review.
+//
+// In Agentry the voice needs the registry's scripted model: its brief or
+// note carries the marker scripted-model:voice-two-pages, so that script
+// answers every turn (AGENTRY_LIVE_SCRIPTED=0 leaves it out, for a real
+// model). The build from a repository runs on the real model: a knowledge
+// build's task quotes no text a person wrote, so a marker could not reach it.
 
 import (
 	"context"
@@ -239,6 +245,7 @@ func TestLiveHostedVoiceFromAddresses(t *testing.T) {
 	if job == "edit" {
 		note = "Draw on these two essays: plain words, short sentences."
 	}
+	note = withScript(note, "voice-two-pages")
 	start, err := v.HostedWithAI(reg, note, nil, liveVoiceURLs)
 	if err != nil || start.Refusal != "" || start.Run == nil {
 		t.Fatalf("start: %+v, %v", start, err)

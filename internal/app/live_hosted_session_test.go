@@ -17,6 +17,10 @@ package app
 // conversation as a chat that opens would, finishes, and finds the sealed
 // output unpacked into the folder with transcript.md among the receipts.
 // It logs the event kinds and the strip's facts, never the conversation.
+//
+// It needs the registry's scripted model: the first message carries the marker
+// scripted-model:hosted-session, so the script of that name answers every turn.
+// AGENTRY_LIVE_SCRIPTED=0 leaves it out, for a real model.
 
 import (
 	"os"
@@ -42,6 +46,7 @@ func TestLiveHostedSession(t *testing.T) {
 	setUserHome(t, t.TempDir())
 	t.Setenv("AGENTRY_RUNNER_HOME", t.TempDir())
 	t.Setenv(configdir.EnvVar, filepath.Join(t.TempDir(), "config"))
+	liveRegistry(t, reg)
 	s, err := settings.Load()
 	if err != nil {
 		t.Fatal(err)
@@ -73,7 +78,7 @@ func TestLiveHostedSession(t *testing.T) {
 	}
 	r.app.markPicked(out, csv) // what the native pickers record
 
-	start, err := r.StartHostedSession(reg, ref, "Say hello in one sentence, then wait for a file I will add.", nil, out, nil, nil, false, false, nil, "")
+	start, err := r.StartHostedSession(reg, ref, withScript("Say hello in one sentence, then wait for a file I will add.", "hosted-session"), nil, out, nil, nil, false, false, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
