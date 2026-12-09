@@ -14,6 +14,10 @@ package app
 // build to its end, waits for Agentry's scan, downloads the pack into a
 // fresh runner home, lists it as the panel does with its scan, and deletes
 // it here and in Agentry; nothing of it is left.
+//
+// It runs on the registry's real model and carries no script marker: a
+// knowledge build's task names its pack and documents but quotes no text a
+// person wrote, its brief included, so a marker could not reach the model.
 
 import (
 	"context"

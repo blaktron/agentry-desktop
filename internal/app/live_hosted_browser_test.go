@@ -19,6 +19,11 @@ package app
 // (browser-site) before anything is held, and that a run with the two
 // secrets held for it alone finishes, its output in the folder with the
 // browser's screenshots and neither value in any file or event.
+//
+// It needs the registry's scripted model: the task carries the marker
+// scripted-model:hosted-browser, so the script of that name answers every turn: it opens
+// the-internet.herokuapp.com's login page and takes a screenshot.
+// AGENTRY_LIVE_SCRIPTED=0 leaves it out, for a real model.
 
 import (
 	"io/fs"
@@ -48,6 +53,7 @@ func TestLiveHostedRunWithABrowser(t *testing.T) {
 	setUserHome(t, t.TempDir())
 	t.Setenv("AGENTRY_RUNNER_HOME", t.TempDir())
 	t.Setenv(configdir.EnvVar, filepath.Join(t.TempDir(), "config"))
+	liveRegistry(t, reg)
 	s, err := settings.Load()
 	if err != nil {
 		t.Fatal(err)
@@ -67,7 +73,7 @@ func TestLiveHostedRunWithABrowser(t *testing.T) {
 		t.Fatalf("a run In Agentry of %s is not offered: %+v", ref, avail)
 	}
 
-	const task = "Check that the account can sign in."
+	task := withScript("Check that the account can sign in.", "hosted-browser")
 	private := t.TempDir()
 	r.app.markPicked(private)
 	start, err := r.StartHostedRun(reg, ref, task, nil, private, map[string]string{"site": "http://192.168.1.20/"}, nil, false, false, nil, "")

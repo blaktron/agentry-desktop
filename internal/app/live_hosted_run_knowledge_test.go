@@ -18,6 +18,10 @@ package app
 // list offers the pack for a run In Agentry, that the run it starts is
 // handed the pack, and that the result carries the receipt's knowledge
 // line; it keeps nothing outside its temp folders.
+//
+// It needs the registry's scripted model: the task carries the marker
+// scripted-model:hosted-run-reply, so the script of that name answers every turn.
+// AGENTRY_LIVE_SCRIPTED=0 leaves it out, for a real model.
 
 import (
 	"os"
@@ -44,12 +48,14 @@ func TestLiveHostedRunWithKnowledge(t *testing.T) {
 	if task == "" {
 		task = "Answer from the knowledge you were given, citing where you read it."
 	}
+	task = withScript(task, "hosted-run-reply")
 	// The token under test, and no other: this machine's own keychain may
 	// hold a desktop token for the same registry.
 	keyring.MockInit()
 	setUserHome(t, t.TempDir())
 	t.Setenv("AGENTRY_RUNNER_HOME", t.TempDir())
 	t.Setenv(configdir.EnvVar, filepath.Join(t.TempDir(), "config"))
+	liveRegistry(t, reg)
 	s, err := settings.Load()
 	if err != nil {
 		t.Fatal(err)
