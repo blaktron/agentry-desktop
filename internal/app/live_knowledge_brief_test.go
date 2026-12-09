@@ -23,6 +23,10 @@ package app
 //	go test -run TestLiveHostedKnowledgeBrief -v -timeout 30m ./internal/app
 //
 // Either deletes the pack it made, here and in Agentry.
+//
+// In Agentry it runs on the registry's real model and carries no script
+// marker: a knowledge build's task names its brief but does not quote it, so
+// a marker could not reach the model.
 
 import (
 	"context"

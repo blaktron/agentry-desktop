@@ -15,6 +15,10 @@ package app
 // registry to fire it and reads the run it started. With
 // AGENTRY_LIVE_SCHEDULE_KEEP=1 the schedule is left for a look on the site
 // and in the app; otherwise it is deleted. The token is never logged.
+//
+// It needs the registry's scripted model: the schedule's task carries the marker
+// scripted-model:hosted-run-reply, so the script of that name answers every turn.
+// AGENTRY_LIVE_SCRIPTED=0 leaves it out, for a real model.
 
 import (
 	"context"
@@ -43,6 +47,7 @@ func TestLiveHostedSchedule(t *testing.T) {
 	setUserHome(t, t.TempDir())
 	t.Setenv("AGENTRY_RUNNER_HOME", t.TempDir())
 	t.Setenv(configdir.EnvVar, filepath.Join(t.TempDir(), "config"))
+	liveRegistry(t, reg)
 	st, err := settings.Load()
 	if err != nil {
 		t.Fatal(err)
@@ -72,7 +77,7 @@ func TestLiveHostedSchedule(t *testing.T) {
 	}
 	at := time.Now().UTC().Add(time.Duration(lead) * time.Minute).Truncate(time.Minute)
 	name := "live check " + at.Format("15:04")
-	made, err := s.HostedAdd(HostedScheduleRequest{Registry: reg, Ref: ref, Name: name,
+	made, err := s.HostedAdd(HostedScheduleRequest{Registry: reg, Ref: ref, Name: name, Task: withScript("", "hosted-run-reply"),
 		When: schedules.When{Kind: "once", Date: at.Format("2006-01-02"), Time: at.Format("15:04"), Zone: "UTC"}})
 	if err != nil {
 		t.Fatal(err)
@@ -161,6 +166,7 @@ func TestLiveHostedScheduleGap(t *testing.T) {
 	setUserHome(t, t.TempDir())
 	t.Setenv("AGENTRY_RUNNER_HOME", t.TempDir())
 	t.Setenv(configdir.EnvVar, filepath.Join(t.TempDir(), "config"))
+	liveRegistry(t, reg)
 	st, err := settings.Load()
 	if err != nil {
 		t.Fatal(err)
