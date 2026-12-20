@@ -414,5 +414,11 @@ func homeFolder(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return dir
+	// The share folder is refused when it is reached through a link, and a
+	// temporary folder on macOS is.
+	real, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return real
 }
