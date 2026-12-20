@@ -1707,13 +1707,18 @@ func (p *PersistentAPI) SetDevHost(name, answer string, sign run.HostSignIn) (*P
 // and saves the folder picked, held to the share folder's guards; a cancel
 // changes nothing.
 func (p *PersistentAPI) ChooseShare(name string) (*PersistentAgentView, error) {
+	return p.chooseShare(name, p.app.pickDirectoryUnmarked)
+}
+
+// chooseShare saves the folder pick returns as the agent's share folder.
+func (p *PersistentAPI) chooseShare(name string, pick func(title string) (string, error)) (*PersistentAgentView, error) {
 	a, err := p.agent(name)
 	if err != nil {
 		return nil, err
 	}
 	// Unmarked: a folder the agent writes into is not one a path binding
 	// may then take files from without the picker.
-	dir, err := p.app.pickDirectoryUnmarked("The " + a.Title + "'s share folder")
+	dir, err := pick("The " + a.Title + "'s share folder")
 	if err != nil {
 		return nil, err
 	}

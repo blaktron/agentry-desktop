@@ -227,8 +227,8 @@ func TestSettingsChangeRefusals(t *testing.T) {
 		{"nothing.here", "on", "no setting"},
 		{"", "on", "no setting"},
 		{"runs.timeout", "1200", "acme"},
-		{"runs.outputFolder", "/etc", "folder picker"},
-		{"agents.assistant.share", "/etc", "folder picker"},
+		{"runs.outputFolder", "relative/dir", "full path"},
+		{"agents.assistant.share", "", "full path"},
 		{"runs.maxTurns", "many", "whole number"},
 		{"runs.maxTurns", "-3", "of 0 or more"},
 		{"runs.deliverables", "maybe", "on or off"},
@@ -318,4 +318,114 @@ func TestSettingsChangeHomeCard(t *testing.T) {
 		return
 	}
 	t.Fatal("Home lists no card")
+}
+
+// folderIDs are the folder settings and where each reads its value.
+var folderIDs = []string{"runs.outputFolder", "runs.deliverablesFolder", "updates.codingAgentFolder", "meetings.folder", "agents.assistant.share"}
+
+// pickerRig makes the app's picker answer pick, recording where it opened.
+func (r *catalogueRig) pickerRig(pick func(start string) string) *[]string {
+	var opened []string
+	app := r.p.app
+	app.pickDirectoryAt = func(_ context.Context, title, start string) (string, error) {
+		opened = append(opened, title+"|"+start)
+		return pick(start), nil
+	}
+	app.pickDirectory = func(context.Context, string) (string, error) {
+		opened = append(opened, "unplaced")
+		return pick(""), nil
+	}
+	return &opened
+}
+
+// A folder is approved in the native picker, opened at the folder the agent
+// proposed: no yes/no dialog stands in for it, and the folder saved is the one
+// the picker returned, which the answer says when it is not the proposal.
+func TestSettingsChangeFolderIsApprovedInThePicker(t *testing.T) {
+	rig := newCatalogueRig(t)
+	rig.link.agent = assistantAgent
+	rig.link.asks = func() string { return "Assistant" }
+	for _, id := range folderIDs {
+		proposal := homeFolder(t)
+		chosen := homeFolder(t)
+		opened := rig.pickerRig(func(string) string { return chosen })
+		a := rig.change(id, proposal)
+		if a.IsError {
+			t.Errorf("%s: %s", id, a.Text)
+			continue
+		}
+		if len(*opened) != 1 || !strings.HasSuffix((*opened)[0], "|"+proposal) || !strings.Contains((*opened)[0], "Assistant proposes") {
+			t.Errorf("%s: the picker opened as %v, want at %s", id, *opened, proposal)
+		}
+		if got := rig.value(t, id); got != chosen {
+			t.Errorf("%s reads %v after the change, want the picked folder %s", id, got, chosen)
+		}
+		if !strings.Contains(a.Text, "not the folder you proposed") || !strings.Contains(a.Text, chosen) {
+			t.Errorf("%s: the answer does not say which folder was saved: %s", id, a.Text)
+		}
+		// The proposal itself, picked, is saved and said so.
+		rig.pickerRig(func(start string) string { return start })
+		if a := rig.change(id, proposal); a.IsError || !strings.Contains(a.Text, "the folder you proposed") {
+			t.Errorf("%s with the proposal picked: %+v", id, a)
+		}
+		if got := rig.value(t, id); got != proposal {
+			t.Errorf("%s reads %v, want the proposal %s", id, got, proposal)
+		}
+	}
+	// The share folder's own widening consent is the page's and stays; no
+	// dialog of settings_change's own stands in for the picker.
+	for _, d := range rig.dialogs() {
+		if strings.Contains(d, "asks to change a setting") {
+			t.Errorf("a folder change raised the yes/no dialog: %s", d)
+		}
+	}
+}
+
+// A cancelled picker saves nothing, and a typed path is never saved: with a
+// picker that returns nothing every file the settings live in is as it was.
+func TestSettingsChangeFolderCancelledSavesNothing(t *testing.T) {
+	rig := newCatalogueRig(t)
+	rig.link.agent = assistantAgent
+	rig.pickerRig(func(string) string { return "" })
+	before := rig.state(t)
+	for _, id := range folderIDs {
+		typed := homeFolder(t)
+		a := rig.change(id, typed)
+		if a.IsError || !strings.Contains(a.Text, "did not choose a folder") {
+			t.Errorf("%s with a cancelled picker: %+v", id, a)
+		}
+		if got := rig.value(t, id); got == typed {
+			t.Errorf("%s saved the typed path", id)
+		}
+	}
+	if !sameState(before, rig.state(t)) {
+		t.Error("a cancelled picker changed what the settings live in")
+	}
+}
+
+// homeFolder is a new folder in the person's home, where a share folder may be.
+func homeFolder(t *testing.T) string {
+	t.Helper()
+	home, err := os.UserHomeDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The home as the system resolves it: a temporary folder can be reached
+	// through a link (macOS's /var is /private/var), and a share reached
+	// through one is refused.
+	if real, err := filepath.EvalSymlinks(home); err == nil && real != home {
+		home = real
+		setUserHome(t, home)
+	}
+	dir, err := os.MkdirTemp(home, "pick")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The share folder is refused when it is reached through a link, and a
+	// temporary folder on macOS is.
+	real, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return real
 }

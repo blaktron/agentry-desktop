@@ -104,12 +104,21 @@ func nativeSaveFile(_ context.Context, o pickOptions) (string, error) {
 }
 
 // nativePickDirectory is the OS directory dialog.
-func nativePickDirectory(_ context.Context, title string) (string, error) {
+func nativePickDirectory(ctx context.Context, title string) (string, error) {
+	return nativePickDirectoryAt(ctx, title, "")
+}
+
+// nativePickDirectoryAt is the directory picker opened at start ("" for the
+// system's choice).
+func nativePickDirectoryAt(_ context.Context, title, start string) (string, error) {
 	wails := application.Get()
 	if wails == nil {
 		return "", errNoApplication
 	}
 	d := wails.Dialog.OpenFile().SetTitle(title).CanChooseFiles(false).CanChooseDirectories(true)
+	if start != "" {
+		d.SetDirectory(start)
+	}
 	if w := mainWindow(); w != nil {
 		d.AttachToWindow(w)
 	}

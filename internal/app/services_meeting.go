@@ -1237,7 +1237,12 @@ func (m *MeetingAPI) SetKeepAudio(on bool) (*MeetingNotesView, error) {
 // keeps what it returned; the binding takes no path, so the folder is the
 // picker's and never the page's.
 func (m *MeetingAPI) ChooseOutputDir() (*MeetingNotesView, error) {
-	dir, err := m.app.pickDirectoryUnmarked("Choose the folder for meeting transcripts")
+	return m.chooseOutputDir(m.app.pickDirectoryUnmarked)
+}
+
+// chooseOutputDir keeps the folder pick returns.
+func (m *MeetingAPI) chooseOutputDir(pick func(title string) (string, error)) (*MeetingNotesView, error) {
+	dir, err := pick("Choose the folder for meeting transcripts")
 	if err != nil {
 		return nil, err
 	}
