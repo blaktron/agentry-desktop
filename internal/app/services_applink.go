@@ -2,9 +2,11 @@
 // Helper (Main), which the Assistant's lists too, each answered here with the
 // operation the page would use for it. The CLI's supervisor hands every call
 // of these tools to this handler, one at a time per connection, from a
-// server with no network of its own; nothing here changes a setting's value,
-// starts or stops an agent, publishes, signs in or touches a credential.
-// settings_read reads every setting, a credential only as set or not set.
+// server with no network of its own; nothing here starts or stops an agent
+// by itself, publishes, signs in or touches a credential. settings_read
+// reads every setting, a credential only as set or not set, and
+// settings_change changes one only on the person's yes in a dialog that shows
+// the value now and the new one (settingschange.go).
 //
 // What an agent asks for is a claim, as a page's is: an install, a first
 // run of a QuickAgent, a schedule and a schedule's removal are each put to
@@ -123,6 +125,9 @@ type mainLink struct {
 	// agreedPath is where the runs the person agreed to let this agent
 	// start are kept, by ns/name@version.
 	agreedPath func() (string, error)
+	// agent is the name of the persistent agent this link answers for, "" for
+	// a link no agent owns.
+	agent string
 	// asks is how a dialog names the agent asking; nil is Main's name.
 	asks func() string
 	// unasked reports whether the person lets this agent start runs
@@ -319,7 +324,7 @@ func (m *mainLink) call(ctx context.Context, tool string, raw json.RawMessage) (
 		if err := args(raw, &a); err != nil {
 			return "", err
 		}
-		return "", fmt.Errorf("this version of Agentry Desktop does not change a setting for an agent yet; nothing was changed. Open the setting's section for the person with settings_open, and they can change it there")
+		return m.settingsChange(a.ID, a.Value)
 	case "docs_read":
 		var a struct {
 			Page string `json:"page"`
@@ -1369,7 +1374,7 @@ func newAgentLink(app *App, ops mainOps, home func() (string, error), agent stri
 		return a, cfg, h, err
 	}
 	l := &mainLink{
-		app: app, ops: ops,
+		app: app, ops: ops, agent: agent,
 		share: func() (string, error) {
 			a, cfg, h, err := config()
 			if err != nil {
