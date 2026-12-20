@@ -1,6 +1,6 @@
 module github.com/blaktron/agentry-desktop
 
-go 1.27.4
+go 1.27.5
 
 require (
 	aead.dev/minisign v0.3.0
@@ -16,7 +16,7 @@ require (
 	github.com/wailsapp/wails/v3 v3.1.0
 	github.com/zalando/go-keyring v0.2.8
 	golang.org/x/crypto v0.60.0
-	golang.org/x/net v0.63.0
+	golang.org/x/net v0.64.0
 	golang.org/x/sys v0.50.0
 	gopkg.in/yaml.v3 v3.0.1
 )
