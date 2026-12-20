@@ -37,8 +37,11 @@ type App struct {
 	// pickDirectory is the native directory picker ("" when cancelled);
 	// a test substitutes one, the way it does for confirm.
 	pickDirectory func(ctx context.Context, title string) (string, error)
-	mu            sync.Mutex
-	picked        map[string]bool
+	// pickDirectoryAt is the same picker opened at a folder; nil opens
+	// pickDirectory's, which has no starting folder.
+	pickDirectoryAt func(ctx context.Context, title, start string) (string, error)
+	mu              sync.Mutex
+	picked          map[string]bool
 	// keyFiles are the private keys the native picker returned for a
 	// target host's sign-in (ChooseHostKeyFile), kept apart from picked:
 	// a key is never an input, and an input never a key.
@@ -64,7 +67,7 @@ func (a *App) noticed(e notifications.Entry, finished bool, alsoShown ...string)
 
 // NewApp creates the application struct.
 func NewApp() *App {
-	return &App{confirm: nativeConfirm, pickDirectory: nativePickDirectory}
+	return &App{confirm: nativeConfirm, pickDirectory: nativePickDirectory, pickDirectoryAt: nativePickDirectoryAt}
 }
 
 // errNotConfirmed is askConsent's answer to a No, for a binding whose No
@@ -275,6 +278,15 @@ func (a *App) pickDirectoryUnmarked(title string) (string, error) {
 		return "", fmt.Errorf("no directory picker is available")
 	}
 	return a.pickDirectory(a.ctx, title)
+}
+
+// pickDirectoryFrom opens the native directory picker at start, when there is
+// one and the picker can open there, and records nothing in the picked set.
+func (a *App) pickDirectoryFrom(title, start string) (string, error) {
+	if start != "" && a.pickDirectoryAt != nil {
+		return a.pickDirectoryAt(a.ctx, title, start)
+	}
+	return a.pickDirectoryUnmarked(title)
 }
 
 // ChooseFiles opens the native multi-file picker and returns the chosen

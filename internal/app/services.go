@@ -234,7 +234,12 @@ func (s *SettingsAPI) SetInstallIntoCodingAgent(on bool) (*CodingAgentsView, err
 // binding takes no path, so the directory is the picker's and never the
 // page's. A cancelled picker changes nothing.
 func (s *SettingsAPI) ChooseCodingAgentProjectDir() (*CodingAgentsView, error) {
-	dir, err := s.app.chooseDirectory("Choose the project directory for AGENTS.md")
+	return s.chooseCodingAgentProjectDir(s.app.chooseDirectory)
+}
+
+// chooseCodingAgentProjectDir saves the directory pick returns.
+func (s *SettingsAPI) chooseCodingAgentProjectDir(pick func(title string) (string, error)) (*CodingAgentsView, error) {
+	dir, err := pick("Choose the project directory for AGENTS.md")
 	if err != nil {
 		return nil, err
 	}
