@@ -273,10 +273,9 @@ func TestSettingsReadNeverCarriesACredential(t *testing.T) {
 			t.Errorf("credential %s reads %v", r.ID, r.Value)
 		}
 	}
-	// settings_change changes nothing in this version, and says so without
-	// a dialog.
+	// settings_change refuses a credential without a dialog.
 	raw, _ := json.Marshal(map[string]string{"id": "keys.aiReview", "value": "x"})
-	if a := rig.link.answer(context.Background(), applink.Request{Tool: applink.SettingsChange, Arguments: raw}); !a.IsError || !strings.Contains(a.Text, "nothing was changed") {
+	if a := rig.link.answer(context.Background(), applink.Request{Tool: applink.SettingsChange, Arguments: raw}); !a.IsError || !strings.Contains(a.Text, "credential") {
 		t.Errorf("settings_change: %+v", a)
 	}
 	if d := rig.dialogs(); len(d) != 0 {
