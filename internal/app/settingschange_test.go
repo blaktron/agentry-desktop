@@ -410,6 +410,13 @@ func homeFolder(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The home as the system resolves it: a temporary folder can be reached
+	// through a link (macOS's /var is /private/var), and a share reached
+	// through one is refused.
+	if real, err := filepath.EvalSymlinks(home); err == nil && real != home {
+		home = real
+		setUserHome(t, home)
+	}
 	dir, err := os.MkdirTemp(home, "pick")
 	if err != nil {
 		t.Fatal(err)
