@@ -188,8 +188,10 @@ func TestSweepNamesEveryNetworkTheEngineMakes(t *testing.T) {
 	// record holds, so a list killed midway is removed by engine.SweepAbandoned,
 	// which the engine runs before each run, from its containers' owner labels;
 	// the browser's own; the page renderer's; a delivery's; an image
-	// server's one-shot's; and the messenger relay's network and its leg out.
-	if creates != 12 {
-		t.Fatalf("the engine makes a network in %d places, and the sweep knows 12: revisit runNetworks before taking this agentry-cli", creates)
+	// server's one-shot's; the messenger relay's network and its leg out; and the
+	// persistent agent's browser server's, named as the browser's own and labelled
+	// with the run.
+	if creates != 13 {
+		t.Fatalf("the engine makes a network in %d places, and the sweep knows 13: revisit runNetworks before taking this agentry-cli", creates)
 	}
 }

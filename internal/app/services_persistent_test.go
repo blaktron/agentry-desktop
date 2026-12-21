@@ -39,6 +39,8 @@ type fakeAgent struct {
 	// steered is each text Steer took, which answers steerErr.
 	steered  []string
 	steerErr error
+	// messengers are the connection states its status carries.
+	messengers []persistent.MessengerState
 }
 
 func newFakeAgent() *fakeAgent {
@@ -53,7 +55,7 @@ func (f *fakeAgent) Send(_ context.Context, text string) error {
 }
 func (f *fakeAgent) Subscribe() (<-chan session.Event, func()) { return f.events, func() {} }
 func (f *fakeAgent) Status() persistent.Status {
-	return persistent.Status{State: persistent.StateRunning, Segment: 1, Run: "seg1", Since: time.Now()}
+	return persistent.Status{State: persistent.StateRunning, Segment: 1, Run: "seg1", Since: time.Now(), Messengers: f.messengers}
 }
 func (f *fakeAgent) Roster() persistent.Roster { return f.roster }
 func (f *fakeAgent) Compact(context.Context) (persistent.Compacted, error) {

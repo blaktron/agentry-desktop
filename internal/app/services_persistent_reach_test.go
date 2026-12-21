@@ -119,18 +119,19 @@ func TestWideningASiteListAsksAndNarrowingItDoesNot(t *testing.T) {
 	}
 }
 
-// The browser is switched on only with Without AI Review on, and the
-// refusal names the switch.
-func TestTheBrowserSwitchesOnOnlyWithoutAIReview(t *testing.T) {
+// The browser switches on with AI Review on, which then reads its pages, and
+// Without AI Review stays a separate switch that asks first.
+func TestTheBrowserSwitchesOnWithAIReviewOn(t *testing.T) {
 	rig, name := reachRig(t)
-	_, err := rig.p.Configure(name, PersistentChange{Switch: &PersistentSwitch{ID: persistent.EntryBrowser, On: true}})
-	if err == nil || !strings.Contains(err.Error(), persistent.EntryUnreviewed) {
+	v, err := rig.p.Configure(name, PersistentChange{Switch: &PersistentSwitch{ID: persistent.EntryBrowser, On: true}})
+	if err != nil {
 		t.Fatalf("the browser with AI Review on: %v", err)
 	}
-	if _, err := rig.p.Configure(name, PersistentChange{Switch: &PersistentSwitch{ID: persistent.EntryUnreviewed, On: true}}); err != nil {
-		t.Fatal(err)
+	if !reachEntry(t, v, persistent.EntryBrowser).On || reachEntry(t, v, persistent.EntryUnreviewed).On {
+		t.Errorf("the browser on and the bypass off: %+v", v.Roster)
 	}
-	v, err := rig.p.Configure(name, PersistentChange{Switch: &PersistentSwitch{ID: persistent.EntryBrowser, On: true}})
+	rig.asked = nil
+	v, err = rig.p.Configure(name, PersistentChange{Switch: &PersistentSwitch{ID: persistent.EntryUnreviewed, On: true}})
 	if err != nil {
 		t.Fatal(err)
 	}

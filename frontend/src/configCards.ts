@@ -60,6 +60,10 @@ export function gridOf(e: Pick<app.PersistentRosterEntry, "kind"> & { id?: strin
   }
 }
 
+/** The roster kind of a messenger's entry: drawn on the Messengers card,
+ *  never in a grid. */
+export const MESSENGER_KIND = "messenger";
+
 /** What an Add card adds. */
 export type AddKind = "server" | "skill" | "secret" | "account" | "provider" | "calendar";
 
@@ -82,7 +86,7 @@ export function configGrids(agent: Pick<app.PersistentAgentView, "roster" | "kee
   return GRID_ORDER.map((key) => ({
     key,
     title: GRID_TITLES[key],
-    entries: agent.roster.filter((e) => gridOf(e, agent) === key),
+    entries: agent.roster.filter((e) => e.kind !== MESSENGER_KIND && gridOf(e, agent) === key),
     adds: withAdds ? adds[key] : [],
   })).filter((g) => g.entries.length > 0 || g.adds.length > 0);
 }
@@ -95,7 +99,7 @@ export type CardIcon = { kind: "glyph"; key: string } | { kind: "image"; src: st
  *  its table is typed by this list, so neither can lack one. */
 export const GLYPH_KEYS = [
   "git", "encyclopedia", "docs", "scan", "weather", "map", "mail", "search", "server",
-  "folder", "box", "memory", "clock", "terminal", "globe", "browser", "host", "plug", "book", "skill", "key", "person", "mic", "calendar",
+  "folder", "box", "memory", "clock", "terminal", "globe", "browser", "host", "plug", "book", "skill", "key", "person", "mic", "calendar", "chat",
 ] as const;
 export type GlyphKey = (typeof GLYPH_KEYS)[number];
 const GLYPHS: ReadonlySet<string> = new Set(GLYPH_KEYS);
@@ -112,7 +116,7 @@ export function cardIcon(e: Pick<app.PersistentRosterEntry, "id" | "kind" | "nam
   if (e.iconKey && GLYPHS.has(e.iconKey)) return { kind: "glyph", key: e.iconKey };
   const byID: Record<string, string> = { share: "folder", data: "box", memory: "memory", heartbeat: "clock", "dependency-scan": "scan", commands: "terminal", egress: "globe", browser: "browser", "desktop:computer": "browser", web: "search", fetch: "globe", unreviewed: "scan" };
   if (Object.hasOwn(byID, e.id)) return { kind: "glyph", key: byID[e.id] };
-  const byKind: Record<string, string> = { files: "folder", memory: "memory", tasks: "clock", host: "host", port: "plug", knowledge: "book", skill: "skill", secret: "key", account: "person", meetings: "mic", calendar: "calendar", subagent: "box", voice: "person", desktop: "plug", "desktop-exec": "terminal" };
+  const byKind: Record<string, string> = { files: "folder", memory: "memory", tasks: "clock", host: "host", port: "plug", knowledge: "book", skill: "skill", secret: "key", account: "person", meetings: "mic", calendar: "calendar", subagent: "box", voice: "person", messenger: "chat", desktop: "plug", "desktop-exec": "terminal" };
   if (Object.hasOwn(byKind, e.kind)) return { kind: "glyph", key: byKind[e.kind] };
   return { kind: "monogram", text: monogram(e.name) };
 }

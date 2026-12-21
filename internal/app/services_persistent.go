@@ -141,6 +141,9 @@ type PersistentAPI struct {
 	// person something, which raised the run's notification already.
 	tasking map[string]string
 	told    map[string]bool
+	// byMessenger is, by agent, the messenger (its kind) whose message the
+	// turn its events are on answers, "" for any other turn.
+	byMessenger map[string]string
 	// googleSignIns cancel the Google sign-ins waiting for the browser, by
 	// agent. googleSetUp, pickFile and browse stand in for the CLI's
 	// sign-in with its engine, the native file picker and the browser in a
@@ -156,6 +159,11 @@ type PersistentAPI struct {
 	agentryApp func(ctx context.Context) string
 	// fastmailCheck stands in for asking Fastmail about a token in a test.
 	fastmailCheck func(ctx context.Context, token string) error
+	// messengerAPI is the address a messenger's service is asked at, and
+	// messengerAllowed the runner policy's judgement of a messenger kind:
+	// the service's own and the policy's, but in a test.
+	messengerAPI     string
+	messengerAllowed func(kind string) (bool, string)
 	// calendarCheck stands in for fetching and reading a calendar feed's
 	// address in a test.
 	calendarCheck func(ctx context.Context, address string) (string, int, error)
@@ -363,6 +371,9 @@ type PersistentAgentView struct {
 	// Fastmail is the agent's Fastmail set-up, for an agent that has that
 	// server.
 	Fastmail *PersistentFastmailView `json:"fastmail,omitempty"`
+	// Messengers is the agent's Messengers card, for an agent that can be
+	// reached on a messenger.
+	Messengers *PersistentMessengersView `json:"messengers,omitempty"`
 	// ReadsCalendars says the agent takes calendar feeds, listed in
 	// CalendarFeeds by name (never an address).
 	ReadsCalendars bool                         `json:"readsCalendars"`
@@ -503,11 +514,14 @@ type PersistentRosterEntry struct {
 
 // PersistentStatusView is a running agent's segment.
 type PersistentStatusView struct {
-	Since   string `json:"since"`
-	Segment int    `json:"segment"`
-	Run     string `json:"run"`
-	Adapter string `json:"adapter"`
-	Model   string `json:"model"`
+	// messengers are the connection states of the agent's messengers, read
+	// into the Messengers card.
+	messengers []persistent.MessengerState
+	Since      string `json:"since"`
+	Segment    int    `json:"segment"`
+	Run        string `json:"run"`
+	Adapter    string `json:"adapter"`
+	Model      string `json:"model"`
 	// SavedModel is the name of the saved model the segment runs on; ""
 	// on a policy with none.
 	SavedModel   string `json:"savedModel,omitempty"`
@@ -702,12 +716,14 @@ func (p *PersistentAPI) Get(name string) (*PersistentAgentView, error) {
 		v.Failure = &cp
 	}
 	p.mu.Unlock()
+	var live []persistent.MessengerState
 	switch {
 	case ours:
 		v.State = persistent.StateRunning
 		roster = sv.Roster()
 		st := sv.Status()
 		v.Status = statusView(st)
+		live = st.Messengers
 	case starting:
 		v.State = agentStarting
 	default:
@@ -715,6 +731,9 @@ func (p *PersistentAPI) Get(name string) (*PersistentAgentView, error) {
 			v.State = agentElsewhere
 			v.Holder = holderWords(holder)
 			v.Status = p.statusElsewhere(home, a.Name)
+			if v.Status != nil {
+				live = v.Status.messengers
+			}
 		} else if cfg.Enabled {
 			v.State = agentStopped
 		} else {
@@ -760,6 +779,7 @@ func (p *PersistentAPI) Get(name string) (*PersistentAgentView, error) {
 	v.MailProviders = mailProviderViews(a, cfg)
 	v.Microsoft = microsoftView(a, cfg)
 	v.Fastmail = fastmailView(a, cfg)
+	v.Messengers = p.messengersView(a, cfg, home, live)
 	v.ReadsCalendars, v.CalendarFeeds = a.ReadsCalendars(), calendarFeedViews(a, cfg)
 	if v.Microsoft != nil {
 		p.mu.Lock()
@@ -794,6 +814,7 @@ func statusView(st persistent.Status) *PersistentStatusView {
 		saved = st.SavedModel.Name
 	}
 	return &PersistentStatusView{
+		messengers: st.Messengers,
 		SavedModel: saved,
 		Since:      st.Since.Format(time.RFC3339), Segment: st.Segment, Run: st.Run, Adapter: st.Adapter, Model: st.Model,
 		Resumed: st.Resumed, ResumeReason: st.ResumeReason, Busy: st.Busy, Pending: st.Pending, Held: st.Held,

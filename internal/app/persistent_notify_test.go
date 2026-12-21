@@ -1,6 +1,7 @@
 package app
 
 import (
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -215,4 +216,76 @@ func TestATasksMessageRaisesItsNotification(t *testing.T) {
 	push(session.Event{Kind: session.KindUserTurn, Text: "Hi"})
 	push(session.Event{Kind: session.KindTell, Text: "Not a task's."})
 	none("a message outside a task's run")
+}
+
+// An approval the agent asks during a turn the person began from a messenger
+// raises a notification naming the agent and what is asked, even with the
+// task notifications off; a question during any other turn raises none, and
+// none while the agent's page is in front.
+func TestAnApprovalAskedFromAMessengerTurnRaisesANotification(t *testing.T) {
+	rig := newPersistentRig(t)
+	got := make(chan notify.Notice, 8)
+	rig.p.showNotice = func(n notify.Notice) error { got <- n; return nil }
+	rig.p.minimised = func() bool { return false }
+	if _, err := rig.p.SetEnabled("assistant", true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rig.p.Start("assistant"); err != nil {
+		t.Fatal(err)
+	}
+	settle := func(queued int) {
+		t.Helper()
+		deadline := time.Now().Add(5 * time.Second)
+		for {
+			rig.mu.Lock()
+			n := len(rig.emitted)
+			rig.mu.Unlock()
+			if n >= queued {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("the follower did not hand the events on")
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+	rig.mu.Lock()
+	queued := len(rig.emitted)
+	rig.mu.Unlock()
+	push := func(ev session.Event) {
+		queued++
+		rig.agent.events <- ev
+		settle(queued)
+	}
+	expectNone := func(what string) {
+		t.Helper()
+		select {
+		case n := <-got:
+			t.Errorf("%s raised %+v", what, n)
+		case <-time.After(150 * time.Millisecond):
+		}
+	}
+
+	push(session.Event{Kind: session.KindUserTurn, Time: time.Now(), Text: "hello"})
+	push(session.Event{Kind: session.KindQuestion, Time: time.Now(), Question: "q1", Text: "Run rm on the share?"})
+	expectNone("a question in a turn from Agentry")
+
+	if _, err := rig.p.SetTaskNotifications(false); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = rig.p.SetTaskNotifications(true) })
+	push(session.Event{Kind: session.KindUserTurn, Time: time.Now(), Text: "from the phone", Messenger: "telegram"})
+	push(session.Event{Kind: session.KindQuestion, Time: time.Now(), Question: "q2", Text: "Run rm on the share?"})
+	select {
+	case n := <-got:
+		if !strings.Contains(n.Title, "waiting for your approval") || !strings.Contains(n.Body, "Run rm on the share?") || !strings.Contains(n.Body, "Telegram") || n.Key != "assistant" {
+			t.Errorf("notification %+v", n)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("no notification for an approval asked from a messenger turn")
+	}
+
+	rig.p.SetViewing("assistant")
+	push(session.Event{Kind: session.KindQuestion, Time: time.Now(), Question: "q3", Text: "Again?"})
+	expectNone("a question while the agent's page is in front")
 }

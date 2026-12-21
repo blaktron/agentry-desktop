@@ -6,6 +6,7 @@ import (
 
 	"github.com/blaktron/agentry-cli/pkg/runner/persistent"
 	"github.com/blaktron/agentry-cli/pkg/runner/session"
+	"github.com/blaktron/agentry-cli/runnerimage/messenger"
 	"github.com/blaktron/agentry-desktop/internal/notify"
 	"github.com/blaktron/agentry-desktop/internal/settings"
 )
@@ -61,7 +62,21 @@ func (p *PersistentAPI) noticeTask(name string, ev session.Event, logw *supervis
 			p.tasking, p.told = map[string]string{}, map[string]bool{}
 		}
 		p.tasking[name], p.told[name] = task, false
+		if p.byMessenger == nil {
+			p.byMessenger = map[string]string{}
+		}
+		p.byMessenger[name] = ev.Messenger
 		p.mu.Unlock()
+	case session.KindQuestion:
+		// The agent asks for the person's agreement during a turn they began
+		// from a messenger, where nothing is approved: the person is away
+		// from this window, so the question raises a notification.
+		p.mu.Lock()
+		kind := p.byMessenger[name]
+		p.mu.Unlock()
+		if kind != "" {
+			p.raiseQuestion(name, kind, ev.Text, logw)
+		}
 	case session.KindTell:
 		message := strings.TrimSpace(ev.Text)
 		p.mu.Lock()
@@ -142,6 +157,46 @@ func (p *PersistentAPI) raiseTask(name, task, body string, logw *supervisorLog) 
 	go func() {
 		if err := show(notify.Notice{Title: title, Body: body, Key: name}); err != nil && logw != nil {
 			logw.note("desktop notification for task " + strconv.Quote(task) + " not raised: " + err.Error())
+		}
+	}()
+}
+
+// raiseQuestion raises the notification for an approval the agent asks of
+// the person during a turn they began from the messenger kind: the agent's
+// name as the title, what is asked and where the turn came from as the body,
+// a click opening the agent's page. It is not one of the task notifications
+// the Agents page switches off: the agent waits for an answer. None is raised
+// while the window is in front showing that agent.
+func (p *PersistentAPI) raiseQuestion(name, kind, question string, logw *supervisorLog) {
+	if p.isViewing(name) {
+		return
+	}
+	a, err := p.agent(name)
+	if err != nil {
+		return
+	}
+	title := a.Title
+	if home, err := p.home(); err == nil {
+		cfg, _ := persistent.LoadConfig(home, a.Name)
+		title = a.DisplayName(cfg)
+	}
+	title += " is waiting for your approval"
+	where := kind
+	if k, ok := messenger.Lookup(kind); ok {
+		where = k.Title
+	}
+	body := strings.TrimSpace(question)
+	if body == "" {
+		body = "It asked for your agreement."
+	}
+	body += " (From your " + where + " message. Nothing is approved from a messenger: answer it in Agentry.)"
+	show := p.showNotice
+	if show == nil {
+		show = notify.Show
+	}
+	go func() {
+		if err := show(notify.Notice{Title: title, Body: body, Key: name}); err != nil && logw != nil {
+			logw.note("desktop notification for an approval not raised: " + err.Error())
 		}
 	}()
 }

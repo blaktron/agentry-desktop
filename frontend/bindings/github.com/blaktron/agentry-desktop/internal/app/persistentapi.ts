@@ -65,6 +65,19 @@ export function AddFiles(name: string): $CancellablePromise<string[]> {
 }
 
 /**
+ * AddMessenger adds a messenger account to the agent, or sets its credential
+ * again. The credential is checked with its service, kept in the system
+ * keychain and never sent back; the roster entry, on, asks first as any
+ * widening does, and a refused or failed change puts the keychain back as it
+ * was. One account reaches one agent.
+ */
+export function AddMessenger(name: string, f: $models.PersistentMessengerForm): $CancellablePromise<$models.PersistentAgentView> {
+    return $Call.ByName("github.com/blaktron/agentry-desktop/internal/app.PersistentAPI.AddMessenger", name, f).then(($result: any) => {
+        return $$createType1($result)!;
+    });
+}
+
+/**
  * AddServer adds an MCP server to the agent's roster, in the Builder's
  * server row's shape (a package of npm or PyPI at an exact version and the
  * arguments its command starts with, or a remote server's address); its
@@ -255,6 +268,14 @@ export function List(): $CancellablePromise<$models.PersistentAgentView[]> {
 }
 
 /**
+ * MessengerManifest is the Slack app manifest a messenger's app is made
+ * from, named name.
+ */
+export function MessengerManifest(name: string): $CancellablePromise<string> {
+    return $Call.ByName("github.com/blaktron/agentry-desktop/internal/app.PersistentAPI.MessengerManifest", name);
+}
+
+/**
  * MicrosoftAgentryApp says whether the registry the app is on offers
  * Agentry's own Microsoft app for the agent's sign-in: asked only when the
  * Microsoft set-up opens, never to draw a view, so starting the app asks
@@ -295,6 +316,18 @@ export function PageView(): $CancellablePromise<string> {
 }
 
 /**
+ * PairMessenger opens a pairing: a code the person sends from their own
+ * account on the service within PairingValidFor. Only the code's digest is
+ * kept; the code is returned for the card to show, and the agent takes it
+ * only while it runs.
+ */
+export function PairMessenger(name: string, kind: string): $CancellablePromise<$models.PersistentPairingView> {
+    return $Call.ByName("github.com/blaktron/agentry-desktop/internal/app.PersistentAPI.PairMessenger", name, kind).then(($result: any) => {
+        return $$createType9($result)!;
+    });
+}
+
+/**
  * RemoveAccount takes one of the Coding agent's accounts away, then its
  * token out of the keychain.
  */
@@ -322,6 +355,17 @@ export function RemoveCalendarFeed(name: string, feed: string): $CancellableProm
  */
 export function RemoveFastmailToken(name: string): $CancellablePromise<$models.PersistentAgentView> {
     return $Call.ByName("github.com/blaktron/agentry-desktop/internal/app.PersistentAPI.RemoveFastmailToken", name).then(($result: any) => {
+        return $$createType1($result)!;
+    });
+}
+
+/**
+ * RemoveMessenger takes a messenger away from the agent, then its credential
+ * out of the keychain. The account itself is still the person's on the
+ * service.
+ */
+export function RemoveMessenger(name: string, kind: string): $CancellablePromise<$models.PersistentAgentView> {
+    return $Call.ByName("github.com/blaktron/agentry-desktop/internal/app.PersistentAPI.RemoveMessenger", name, kind).then(($result: any) => {
         return $$createType1($result)!;
     });
 }
@@ -397,7 +441,7 @@ export function ResetPart(name: string, kind: string): $CancellablePromise<$mode
  */
 export function SearchServers(q: string): $CancellablePromise<$models.ServerListView> {
     return $Call.ByName("github.com/blaktron/agentry-desktop/internal/app.PersistentAPI.SearchServers", q).then(($result: any) => {
-        return $$createType9($result)!;
+        return $$createType11($result)!;
     });
 }
 
@@ -591,7 +635,7 @@ export function SignInCalendarFeed(name: string, feed: string, address: string):
  */
 export function SignInServer(name: string, server: string): $CancellablePromise<$models.ConnectView> {
     return $Call.ByName("github.com/blaktron/agentry-desktop/internal/app.PersistentAPI.SignInServer", name, server).then(($result: any) => {
-        return $$createType11($result)!;
+        return $$createType13($result)!;
     });
 }
 
@@ -663,12 +707,20 @@ export function Tasks(name: string): $CancellablePromise<$models.PersistentTaskV
 }
 
 /**
+ * TestMessenger asks the service whether it takes the kept credential and
+ * sends the paired person a test message. It returns what it did, in words.
+ */
+export function TestMessenger(name: string, kind: string): $CancellablePromise<string> {
+    return $Call.ByName("github.com/blaktron/agentry-desktop/internal/app.PersistentAPI.TestMessenger", name, kind);
+}
+
+/**
  * Transcript is the end of the agent's conversation, for its page to draw
  * before its live events: the last transcriptLines lines.
  */
 export function Transcript(name: string): $CancellablePromise<$models.SessionEventView[]> {
     return $Call.ByName("github.com/blaktron/agentry-desktop/internal/app.PersistentAPI.Transcript", name).then(($result: any) => {
-        return $$createType13($result);
+        return $$createType15($result);
     });
 }
 
@@ -706,9 +758,11 @@ const $$createType4 = $Create.Array($$createType3);
 const $$createType5 = $models.PersistentExportView.createFrom;
 const $$createType6 = $Create.Nullable($$createType5);
 const $$createType7 = $Create.Array($$createType0);
-const $$createType8 = $models.ServerListView.createFrom;
+const $$createType8 = $models.PersistentPairingView.createFrom;
 const $$createType9 = $Create.Nullable($$createType8);
-const $$createType10 = $models.ConnectView.createFrom;
+const $$createType10 = $models.ServerListView.createFrom;
 const $$createType11 = $Create.Nullable($$createType10);
-const $$createType12 = $models.SessionEventView.createFrom;
-const $$createType13 = $Create.Array($$createType12);
+const $$createType12 = $models.ConnectView.createFrom;
+const $$createType13 = $Create.Nullable($$createType12);
+const $$createType14 = $models.SessionEventView.createFrom;
+const $$createType15 = $Create.Array($$createType14);

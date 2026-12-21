@@ -23,6 +23,7 @@ import type * as build from "../../bindings/github.com/blaktron/agentry-desktop/
 import { addFormOf, bypassRefusal, isBypass, siteChange, siteListWords, sitesOf, calendarFeedLine, desktopAppID, calendarFeedOf, calendarNameOK, cardIcon, cardMenu, cardState, cardSwitches, configGrids, signInOffer, nextTurnWords, disabledProviders, ENTRA_ID, fastmailWords, microsoftAdminWords, microsoftCanSignIn, googleScopeWords, microsoftScopeWords, microsoftWords, MICROSOFT_TENANTS, providerWords, googleWords, grantedWords, secretValueOK, setUpForm, SECRET_NAME, type AddForm, type AddKind, type GridKey, type RemoveAction, type SetUp } from "../configCards";
 import { AddGlyph, ConfigIcon } from "../configGlyphs";
 import { MeetingNotesCard } from "./MeetingNotesCard";
+import { MessengersCard } from "./MessengersCard";
 import { ConsentWait, OwnClientForm, consentEvents } from "./ConnectTools";
 import { hostOf } from "../connections";
 import { SHARE_SWITCH_LABEL, agentCalled, canAddServer, portOpenable, retryChanges, serverListLine, serverRowOf, serverSearchNote, serverShareSwitch, shareSwitchNote, type ServerForm } from "../persistentAgents";
@@ -114,6 +115,7 @@ export function ConfigCards({ agent, onChanged, onError, onSaved, withAdds = tru
           )}
         </section>
       ))}
+      <MessengersCard agent={agent} busy={busy} act={act} onError={onError} manage={withAdds} />
     </div>
   );
 }
