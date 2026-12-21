@@ -3,9 +3,9 @@
     {
       "version": "0.7.56",
       "highlights": [
-        "The Assistant and Agentry Helper can change one of your settings when you ask, after you confirm it, and open the folder picker for a folder setting.",
-        "A saved model can have an overseer that watches runs on the Agentry harness, with a summary size you set for it.",
-        "A persistent agent's Configuration has cards for web search, a public browser and public page fetch, with the sites each may reach, and one for running without AI Review."
+        "The Assistant and Agentry Helper can change one of your settings when you ask, once you confirm.",
+        "A saved model can have an overseer for runs on the Agentry harness, and a summary size.",
+        "A persistent agent's Configuration has cards for web search, a browser and page fetch, each with its sites."
       ]
     },
     {
