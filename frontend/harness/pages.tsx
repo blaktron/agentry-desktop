@@ -74,7 +74,13 @@ const meetingAPI = {
 // reached, with Retry.
 const modelsHash = window.location.hash;
 let harnessChosen = modelsHash === "#harness-agentry" ? "agentry-harness" : "docker-agent";
-const harnessChoice = () => ({ harness: harnessChosen, choices: ["docker-agent", "agentry-harness"], runsOn: harnessChosen, policyPath: "~/.agentry/runner/policy.yaml" });
+let overseerChosen = modelsHash === "#harness-agentry" ? "a2" : "";
+const overseerOptions = [{ id: "a1", name: "Claude Sonnet", reason: "" }, { id: "a2", name: "Qwen on the home GPU", reason: "" }, { id: "a3", name: "Tiny local", reason: "its context window is smaller than the run's" }];
+const harnessChoice = () => {
+  const o = overseerOptions.find((x) => x.id === overseerChosen);
+  return { harness: harnessChosen, choices: ["docker-agent", "agentry-harness"], runsOn: harnessChosen, policyPath: "~/.agentry/runner/policy.yaml",
+    overseer: o ? { id: o.id, name: o.name, occasions: "summaries, loop messages, turn ends and a check every 8 calls" } : null, overseerOptions };
+};
 const smProviders = () => [
   { id: "anthropic", vendor: "anthropic", way: "key", keyEnv: "ANTHROPIC_API_KEY", keySource: "keyring", state: modelsHash === "#models-key-missing" ? "key-missing" : "ready", models: ["a1"] },
   { id: "custom-home-gpu", vendor: "custom", name: "Home GPU", baseUrl: "http://gpu-box.lan:8000/v1", way: "key", takesNoKey: true, state: "ready",
@@ -985,6 +991,11 @@ const harnessAssistant = {
     { id: "data", kind: "files", name: "Its own files", grantedBy: "built-in", state: "on", on: true, line: "Keeps its own files on a volume of its own", fixed: true },
     { id: "memory", kind: "memory", name: "Its memory", grantedBy: "built-in", state: "on", on: true, line: "Keeps a wiki of what it learns on a volume of its own", fixed: true },
     { id: "heartbeat", kind: "tasks", name: "Its heartbeat and tasks", grantedBy: "built-in", state: "off", on: false, line: "Wakes every minute to run the tasks you set it, and reminds you" },
+    { id: "web", kind: "tools", name: "Web search and pages", grantedBy: "built-in", state: "on", on: true, line: "Searches the web and reads public pages (web_search, web_read) from its tools container, which then reaches the public web: every search result and page is read by AI Review with your own TypeSafe key before the agent sees it, and one it flags is withheld" },
+    { id: "browser", kind: "tools", name: "Browser", grantedBy: "built-in", state: "off", on: false, sited: true, sites: [] as string[], line: "Drives a headless browser, in a container of its own that holds none of your files or keys and never types a secret, to any public website, on ports 80 and 443 through the runner's browse proxy, which refuses private, loopback, link-local and metadata addresses" },
+    { id: "fetch", kind: "tools", name: "Fetch", grantedBy: "built-in", state: "on", on: true, sited: true, sites: ["api.example.com"], line: "Fetches with the tools server's fetch tool from public addresses, over http or https on ports 80 and 443; every text response is read by AI Review with your own TypeSafe key before the agent sees it" },
+    // ?bypass=locked is an organization that refuses the bypass.
+    { id: "unreviewed", kind: "tools", name: "Without AI Review", grantedBy: "built-in", state: "off", on: false, reason: new URLSearchParams(window.location.search).get("bypass") === "locked" ? "Acme's managed settings lock how AI Review is done (review.source), so the web tools may not run without it" : "", line: "Passes every search result and page the web tools bring back, every page the browser shows, every response fetch brings back to the agent unread: AI Review reads none of them, and no TypeSafe key is needed. A page can tell the agent to act with what it can reach" },
     { id: "server:wikipedia", kind: "server", name: "Wikipedia", grantedBy: "built-in", state: "on", on: true, iconKey: "encyclopedia", line: "Wikipedia's articles, from en.wikipedia.org" },
     { id: "server:gog", kind: "server", name: "Google Workspace (gog)", grantedBy: "built-in", state: "on", on: true, iconKey: "mail", setUpGoogle: true, line: "Uses Google Workspace (gog), reaching Google's own hosts alone, read only unless you allow changes" },
     { id: "server:gog:writes", kind: "server-switch", name: "Google Workspace: allow changes", grantedBy: "built-in", state: "off", on: false, iconKey: "mail", setUpGoogle: true, line: "Lets Google Workspace (gog) change what your Google account holds, while it is on" },
@@ -1233,7 +1244,20 @@ g.go = { app: {
       : async () => {},
     // A message during the person's turn joins it, as on the Agentry harness.
     Steer: async () => "sent",
-    Configure: async () => harnessAssistant,
+    // As Go answers a switch or a change of a site list.
+    Configure: async (_name: string, ch: { switch?: { id: string; on: boolean }; addBrowserSites?: string[]; removeBrowserSites?: string[]; addFetchSites?: string[]; removeFetchSites?: string[] }) => {
+      const roster = harnessAssistant.roster as { id: string; on: boolean; state: string; sites?: string[] }[];
+      const find = (id: string) => roster.find((e) => e.id === id);
+      if (ch?.switch) {
+        const e = find(ch.switch.id);
+        if (e) { e.on = ch.switch.on; e.state = ch.switch.on ? "pending" : "off"; }
+      }
+      for (const [id, add, remove] of [["browser", ch?.addBrowserSites, ch?.removeBrowserSites], ["fetch", ch?.addFetchSites, ch?.removeFetchSites]] as const) {
+        const e = find(id);
+        if (e) e.sites = [...(e.sites ?? []).filter((h) => !(remove ?? []).includes(h)), ...(add ?? [])].sort();
+      }
+      return harnessAssistant;
+    },
     ChooseShare: async () => harnessAssistant,
     AddServer: async () => harnessAssistant,
     AddSuggested: async () => harnessAssistant,
@@ -1781,6 +1805,7 @@ g.go = { app: {
     // Settings → Models and keys → Harness: Docker Agent unless the hash is
     // #harness-agentry, which has the Agentry harness chosen.
     ContainerHarness: async () => harnessChoice(),
+    SetOverseer: async (ref: string) => { overseerChosen = ref === "off" ? "" : ref; return harnessChoice(); },
     SetContainerHarness: async (name: string) => { harnessChosen = name; return harnessChoice(); },
     ModelChoices: async () => smChoices(),
     ProviderModels: async (id: string) => (id === "openai" ? { models: [{ id: "gpt-5.5" }, { id: "gpt-5.5-mini" }], suggested: [], error: "", warning: "" }

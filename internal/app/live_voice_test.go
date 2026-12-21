@@ -20,6 +20,10 @@ package app
 // Cloud page's HostedWithAI with a picked sample, and restores the version
 // before it. The account keeps the last voice; its switch is put back as it
 // was.
+//
+// The AI Edit needs the registry's scripted model: its note carries the
+// marker scripted-model:voice-edit, so that script answers every turn.
+// AGENTRY_LIVE_SCRIPTED=0 leaves it out, for a real model.
 
 import (
 	"context"
@@ -125,7 +129,7 @@ func TestLiveVoice(t *testing.T) {
 		t.Fatal(err)
 	}
 	v.app.markPicked(samples)
-	start, err := v.HostedWithAI(reg, "Add one rule: keep paragraphs to three sentences at most.", []string{samples}, nil)
+	start, err := v.HostedWithAI(reg, withScript("Add one rule: keep paragraphs to three sentences at most.", "voice-edit"), []string{samples}, nil)
 	if err != nil || start.Refusal != "" || start.Run == nil {
 		t.Fatalf("start: %+v, %v", start, err)
 	}
@@ -134,7 +138,9 @@ func TestLiveVoice(t *testing.T) {
 	case <-time.After(25 * time.Minute):
 		t.Fatal("the AI Edit In Agentry did not finish")
 	}
-	if !hostedFinal.Applied || !hostedFinal.Settled || hostedFinal.SettledCredits != avail.Credits {
+	// It settles what this payer holds: the flat price, or nothing for a
+	// member of an unmetered organization.
+	if !hostedFinal.Applied || !hostedFinal.Settled || hostedFinal.SettledCredits != avail.HoldCredits {
 		t.Fatalf("the AI Edit In Agentry: %+v", hostedFinal)
 	}
 	t.Logf("AI Edit In Agentry %s settled %d credits", hostedFinal.ID, hostedFinal.SettledCredits)

@@ -259,7 +259,12 @@ func chatIdleTimeout() (int, error) {
 // this file (App.requireOutputDir), never an input root. A cancelled picker
 // changes nothing.
 func (s *SettingsAPI) ChooseDefaultOutputDir() (*RunDefaultsView, error) {
-	dir, err := s.app.pickDirectoryUnmarked("Choose the default output folder for runs")
+	return s.chooseDefaultOutputDir(s.app.pickDirectoryUnmarked)
+}
+
+// chooseDefaultOutputDir saves the folder pick returns for the title it asks with.
+func (s *SettingsAPI) chooseDefaultOutputDir(pick func(title string) (string, error)) (*RunDefaultsView, error) {
+	dir, err := pick("Choose the default output folder for runs")
 	if err != nil {
 		return nil, err
 	}
@@ -356,7 +361,12 @@ func (s *SettingsAPI) SetDeliverables(on bool) (*RunDefaultsView, error) {
 // and saves what it returned. The binding takes no path, so the folder is the
 // picker's and never the page's. A cancelled picker changes nothing.
 func (s *SettingsAPI) ChooseDeliverablesDir() (*RunDefaultsView, error) {
-	dir, err := s.app.pickDirectoryUnmarked("Choose the Deliverables folder")
+	return s.chooseDeliverablesDir(s.app.pickDirectoryUnmarked)
+}
+
+// chooseDeliverablesDir saves the folder pick returns.
+func (s *SettingsAPI) chooseDeliverablesDir(pick func(title string) (string, error)) (*RunDefaultsView, error) {
+	dir, err := pick("Choose the Deliverables folder")
 	if err != nil {
 		return nil, err
 	}

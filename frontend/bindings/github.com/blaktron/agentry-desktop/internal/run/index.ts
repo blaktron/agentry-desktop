@@ -17,6 +17,8 @@ export {
     ModelSignIn,
     ModelsList,
     NewProvider,
+    OverseerChoice,
+    OverseerOption,
     OwnClientGuide,
     Provider,
     ProviderModels,

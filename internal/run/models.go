@@ -86,7 +86,10 @@ type SavedModel struct {
 	Provider      string `json:"provider"`
 	Model         string `json:"model"`
 	ContextWindow int64  `json:"contextWindow,omitempty"`
-	Default       bool   `json:"default"`
+	// CompactAt is the size in tokens at which the Agentry harness
+	// summarises a conversation on this model, when the person set one.
+	CompactAt int64 `json:"compactAt,omitempty"`
+	Default   bool  `json:"default"`
 	// Users are the schedules and persistent agents that name it.
 	Users []savedmodels.User `json:"users"`
 }
@@ -181,7 +184,7 @@ func ListSavedModels() (*ModelsList, error) {
 		out.UsersErr = uerr.Error()
 	}
 	for _, sm := range models {
-		row := SavedModel{ID: sm.ID, Name: sm.Name, Provider: sm.Provider, Model: sm.Model, ContextWindow: sm.ContextWindow,
+		row := SavedModel{ID: sm.ID, Name: sm.Name, Provider: sm.Provider, Model: sm.Model, ContextWindow: sm.ContextWindow, CompactAt: sm.CompactAt,
 			Default: sm.ID == def, Users: []savedmodels.User{}}
 		for _, u := range users {
 			if u.Model == sm.ID {
@@ -266,7 +269,12 @@ type ModelDraft struct {
 	// ContextWindow is what the person typed for an endpoint of their own,
 	// 0 to take what the endpoint reports.
 	ContextWindow int64 `json:"contextWindow"`
-	MakeDefault   bool  `json:"makeDefault"`
+	// SetCompactAt says CompactAt is the person's to keep: an edit that
+	// leaves it false changes nothing of the summary size, and 0 with it
+	// clears the size.
+	SetCompactAt bool  `json:"setCompactAt"`
+	CompactAt    int64 `json:"compactAt"`
+	MakeDefault  bool  `json:"makeDefault"`
 	// AgreedToMessage is the person's yes to the Claude subscription's
 	// check, which sends one message on their plan.
 	AgreedToMessage bool `json:"agreedToMessage"`
@@ -348,7 +356,7 @@ func check(ctx context.Context, home string, pol *policy.Policy, path string, sm
 
 // saved is sm as the page lists it once pol holds it.
 func saved(pol *policy.Policy, sm policy.SavedModel) *SavedModel {
-	return &SavedModel{ID: sm.ID, Name: sm.Name, Provider: sm.Provider, Model: sm.Model, ContextWindow: sm.ContextWindow,
+	return &SavedModel{ID: sm.ID, Name: sm.Name, Provider: sm.Provider, Model: sm.Model, ContextWindow: sm.ContextWindow, CompactAt: sm.CompactAt,
 		Default: pol.DefaultModel().ID == sm.ID, Users: []savedmodels.User{}}
 }
 
@@ -429,6 +437,18 @@ func EditModel(ctx context.Context, id string, d ModelDraft, logw io.Writer) (*S
 			return nil, fmt.Errorf("the context window: %w", err)
 		}
 		sm.ContextWindow = d.ContextWindow
+	}
+	if d.SetCompactAt {
+		sm.CompactAt = d.CompactAt
+	}
+	// A summary size past the window is no size: the window the edit
+	// changed may have left it so.
+	if err := policy.CheckCompactAt(sm.CompactAt, sm.ContextWindow); err != nil {
+		if !d.SetCompactAt {
+			sm.CompactAt = 0
+		} else {
+			return nil, fmt.Errorf("the summary size: %w", err)
+		}
 	}
 	kept, err := pol.EditModel(old.ID, sm)
 	if err != nil {

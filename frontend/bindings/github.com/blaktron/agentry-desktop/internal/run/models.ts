@@ -103,6 +103,18 @@ export class HarnessChoice {
      */
     "policyPath": string;
 
+    /**
+     * Overseer is the saved model that is the Agentry harness's overseer,
+     * nil when there is none.
+     */
+    "overseer"?: OverseerChoice | null;
+
+    /**
+     * OverseerOptions is each saved model, with whether it can be the
+     * overseer and, when it cannot, why not.
+     */
+    "overseerOptions": OverseerOption[];
+
     /** Creates a new HarnessChoice instance. */
     constructor($$source: Partial<HarnessChoice> = {}) {
         if (!("harness" in $$source)) {
@@ -117,6 +129,9 @@ export class HarnessChoice {
         if (!("policyPath" in $$source)) {
             this["policyPath"] = "";
         }
+        if (!("overseerOptions" in $$source)) {
+            this["overseerOptions"] = [];
+        }
 
         Object.assign(this, $$source);
     }
@@ -126,9 +141,17 @@ export class HarnessChoice {
      */
     static createFrom($$source: any = {}): HarnessChoice {
         const $$createField1_0 = $$createType0;
+        const $$createField4_0 = $$createType2;
+        const $$createField5_0 = $$createType4;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("choices" in $$parsedSource) {
             $$parsedSource["choices"] = $$createField1_0($$parsedSource["choices"]);
+        }
+        if ("overseer" in $$parsedSource) {
+            $$parsedSource["overseer"] = $$createField4_0($$parsedSource["overseer"]);
+        }
+        if ("overseerOptions" in $$parsedSource) {
+            $$parsedSource["overseerOptions"] = $$createField5_0($$parsedSource["overseerOptions"]);
         }
         return new HarnessChoice($$parsedSource as Partial<HarnessChoice>);
     }
@@ -454,8 +477,8 @@ export class ModelChoices {
      * Creates a new ModelChoices instance from a string or object.
      */
     static createFrom($$source: any = {}): ModelChoices {
-        const $$createField0_0 = $$createType2;
-        const $$createField1_0 = $$createType3;
+        const $$createField0_0 = $$createType6;
+        const $$createField1_0 = $$createType7;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("default" in $$parsedSource) {
             $$parsedSource["default"] = $$createField0_0($$parsedSource["default"]);
@@ -479,6 +502,14 @@ export class ModelDraft {
      * 0 to take what the endpoint reports.
      */
     "contextWindow": number;
+
+    /**
+     * SetCompactAt says CompactAt is the person's to keep: an edit that
+     * leaves it false changes nothing of the summary size, and 0 with it
+     * clears the size.
+     */
+    "setCompactAt": boolean;
+    "compactAt": number;
     "makeDefault": boolean;
 
     /**
@@ -497,6 +528,12 @@ export class ModelDraft {
         }
         if (!("contextWindow" in $$source)) {
             this["contextWindow"] = 0;
+        }
+        if (!("setCompactAt" in $$source)) {
+            this["setCompactAt"] = false;
+        }
+        if (!("compactAt" in $$source)) {
+            this["compactAt"] = 0;
         }
         if (!("makeDefault" in $$source)) {
             this["makeDefault"] = false;
@@ -705,8 +742,8 @@ export class ModelsList {
      * Creates a new ModelsList instance from a string or object.
      */
     static createFrom($$source: any = {}): ModelsList {
-        const $$createField0_0 = $$createType5;
-        const $$createField1_0 = $$createType7;
+        const $$createField0_0 = $$createType9;
+        const $$createField1_0 = $$createType11;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("providers" in $$parsedSource) {
             $$parsedSource["providers"] = $$createField0_0($$parsedSource["providers"]);
@@ -770,6 +807,79 @@ export class NewProvider {
     static createFrom($$source: any = {}): NewProvider {
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         return new NewProvider($$parsedSource as Partial<NewProvider>);
+    }
+}
+
+/**
+ * OverseerChoice is the overseer the policy names.
+ */
+export class OverseerChoice {
+    /**
+     * ID and Name are the saved model's.
+     */
+    "id": string;
+    "name": string;
+
+    /**
+     * Occasions is what it does, in words: its summaries, loop messages,
+     * reading of a turn's end and checks.
+     */
+    "occasions": string;
+
+    /** Creates a new OverseerChoice instance. */
+    constructor($$source: Partial<OverseerChoice> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+        if (!("occasions" in $$source)) {
+            this["occasions"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new OverseerChoice instance from a string or object.
+     */
+    static createFrom($$source: any = {}): OverseerChoice {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new OverseerChoice($$parsedSource as Partial<OverseerChoice>);
+    }
+}
+
+/**
+ * OverseerOption is a saved model as the overseer's choice offers it.
+ */
+export class OverseerOption {
+    "id": string;
+    "name": string;
+
+    /**
+     * Reason is why the model cannot be the overseer, empty when it can.
+     */
+    "reason"?: string;
+
+    /** Creates a new OverseerOption instance. */
+    constructor($$source: Partial<OverseerOption> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new OverseerOption instance from a string or object.
+     */
+    static createFrom($$source: any = {}): OverseerOption {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new OverseerOption($$parsedSource as Partial<OverseerOption>);
     }
 }
 
@@ -965,7 +1075,7 @@ export class ProviderModels {
      * Creates a new ProviderModels instance from a string or object.
      */
     static createFrom($$source: any = {}): ProviderModels {
-        const $$createField0_0 = $$createType9;
+        const $$createField0_0 = $$createType13;
         const $$createField1_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("models" in $$parsedSource) {
@@ -1080,7 +1190,7 @@ export class ReleaseConnections {
      * Creates a new ReleaseConnections instance from a string or object.
      */
     static createFrom($$source: any = {}): ReleaseConnections {
-        const $$createField2_0 = $$createType11;
+        const $$createField2_0 = $$createType15;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("servers" in $$parsedSource) {
             $$parsedSource["servers"] = $$createField2_0($$parsedSource["servers"]);
@@ -1126,8 +1236,8 @@ export class Removed {
      */
     static createFrom($$source: any = {}): Removed {
         const $$createField0_0 = $$createType0;
-        const $$createField1_0 = $$createType13;
-        const $$createField3_0 = $$createType13;
+        const $$createField1_0 = $$createType17;
+        const $$createField3_0 = $$createType17;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("removed" in $$parsedSource) {
             $$parsedSource["removed"] = $$createField0_0($$parsedSource["removed"]);
@@ -1185,8 +1295,8 @@ export class SaveResult {
      * Creates a new SaveResult instance from a string or object.
      */
     static createFrom($$source: any = {}): SaveResult {
-        const $$createField0_0 = $$createType14;
-        const $$createField1_0 = $$createType16;
+        const $$createField0_0 = $$createType18;
+        const $$createField1_0 = $$createType20;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("saved" in $$parsedSource) {
             $$parsedSource["saved"] = $$createField0_0($$parsedSource["saved"]);
@@ -1207,6 +1317,12 @@ export class SavedModel {
     "provider": string;
     "model": string;
     "contextWindow"?: number;
+
+    /**
+     * CompactAt is the size in tokens at which the Agentry harness
+     * summarises a conversation on this model, when the person set one.
+     */
+    "compactAt"?: number;
     "default": boolean;
 
     /**
@@ -1242,10 +1358,10 @@ export class SavedModel {
      * Creates a new SavedModel instance from a string or object.
      */
     static createFrom($$source: any = {}): SavedModel {
-        const $$createField6_0 = $$createType13;
+        const $$createField7_0 = $$createType17;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("users" in $$parsedSource) {
-            $$parsedSource["users"] = $$createField6_0($$parsedSource["users"]);
+            $$parsedSource["users"] = $$createField7_0($$parsedSource["users"]);
         }
         return new SavedModel($$parsedSource as Partial<SavedModel>);
     }
@@ -1470,19 +1586,23 @@ export class WindowsEngine {
 
 // Private type creation functions
 const $$createType0 = $Create.Array($Create.Any);
-const $$createType1 = ModelChoice.createFrom;
+const $$createType1 = OverseerChoice.createFrom;
 const $$createType2 = $Create.Nullable($$createType1);
-const $$createType3 = $Create.Array($$createType1);
-const $$createType4 = Provider.createFrom;
-const $$createType5 = $Create.Array($$createType4);
-const $$createType6 = SavedModel.createFrom;
-const $$createType7 = $Create.Array($$createType6);
-const $$createType8 = ListedModel.createFrom;
+const $$createType3 = OverseerOption.createFrom;
+const $$createType4 = $Create.Array($$createType3);
+const $$createType5 = ModelChoice.createFrom;
+const $$createType6 = $Create.Nullable($$createType5);
+const $$createType7 = $Create.Array($$createType5);
+const $$createType8 = Provider.createFrom;
 const $$createType9 = $Create.Array($$createType8);
-const $$createType10 = ServerConnection.createFrom;
+const $$createType10 = SavedModel.createFrom;
 const $$createType11 = $Create.Array($$createType10);
-const $$createType12 = savedmodels$0.User.createFrom;
+const $$createType12 = ListedModel.createFrom;
 const $$createType13 = $Create.Array($$createType12);
-const $$createType14 = $Create.Nullable($$createType6);
-const $$createType15 = Refusal.createFrom;
-const $$createType16 = $Create.Nullable($$createType15);
+const $$createType14 = ServerConnection.createFrom;
+const $$createType15 = $Create.Array($$createType14);
+const $$createType16 = savedmodels$0.User.createFrom;
+const $$createType17 = $Create.Array($$createType16);
+const $$createType18 = $Create.Nullable($$createType10);
+const $$createType19 = Refusal.createFrom;
+const $$createType20 = $Create.Nullable($$createType19);

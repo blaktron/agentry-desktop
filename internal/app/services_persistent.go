@@ -472,6 +472,11 @@ type PersistentRosterEntry struct {
 	ShareSwitch  string `json:"shareSwitch,omitempty"`
 	Share        bool   `json:"share,omitempty"`
 	ShareRefusal string `json:"shareRefusal,omitempty"`
+	// Sited says the entry takes a site list (a persistent agent's browser
+	// or fetch), and Sites is that list: the hosts it is limited to, none
+	// meaning any public address.
+	Sited bool     `json:"sited,omitempty"`
+	Sites []string `json:"sites,omitempty"`
 	// IconKey names the bundled glyph a built-in's server is drawn with;
 	// Icon is the kept icon of a server the person added, as a data: URL
 	// (a PNG, JPEG or WebP of at most 256 KiB); neither for a monogram.
@@ -576,6 +581,14 @@ type PersistentChange struct {
 	// the default. A running agent takes it at its next turn, with no stop
 	// and nothing new to agree to.
 	Model *string `json:"model,omitempty"`
+	// AddBrowserSites and RemoveBrowserSites change the hosts a persistent
+	// agent's browser is limited to; AddFetchSites and RemoveFetchSites do
+	// the same for its fetch. A host is a name such as api.example.com, or
+	// *.example.com for its subdomains too.
+	AddBrowserSites    []string `json:"addBrowserSites,omitempty"`
+	RemoveBrowserSites []string `json:"removeBrowserSites,omitempty"`
+	AddFetchSites      []string `json:"addFetchSites,omitempty"`
+	RemoveFetchSites   []string `json:"removeFetchSites,omitempty"`
 }
 
 // PersistentSwitch turns a roster entry on or off.
@@ -805,7 +818,7 @@ func rosterView(r persistent.Roster, servers []manifest.MCPServer, f cardFacts) 
 		v := PersistentRosterEntry{
 			ID: e.ID, Kind: string(e.Kind), Name: e.Name, GrantedBy: e.GrantedBy, Organization: e.Organization, Locked: e.Locked,
 			State: string(e.State), On: e.On, Line: e.Line, Fixed: e.Fixed, Reason: e.Reason,
-			ShareSwitch: e.ShareSwitch, Share: e.Share,
+			ShareSwitch: e.ShareSwitch, Share: e.Share, Sited: e.Sited, Sites: slices.Clone(e.Sites),
 			IconKey: f.glyph[e.ID], SetUpSecret: f.secret[e.ID], SetUpAccount: f.account[e.ID],
 			SetUpGoogle: f.google[e.ID], SetUpMicrosoft: f.microsoft[e.ID], SetUpFastmail: f.fastmail[e.ID],
 		}
@@ -1586,7 +1599,8 @@ func (p *PersistentAPI) Configure(name string, ch PersistentChange) (*Persistent
 		return nil, err
 	}
 	c := persistent.Change{Name: ch.Name, Personality: ch.Personality, AddKnowledge: ch.AddKnowledge, RemoveKnowledge: ch.RemoveKnowledge, RemoveServer: ch.RemoveServer,
-		RunOnStart: ch.RunOnStart, ClearDevHost: ch.ClearDevHost, RemovePort: ch.RemovePort}
+		RunOnStart: ch.RunOnStart, ClearDevHost: ch.ClearDevHost, RemovePort: ch.RemovePort,
+		AddBrowserSites: ch.AddBrowserSites, RemoveBrowserSites: ch.RemoveBrowserSites, AddFetchSites: ch.AddFetchSites, RemoveFetchSites: ch.RemoveFetchSites}
 	if ch.AddPort != nil {
 		c.AddPort = &persistent.Port{Name: ch.AddPort.Name, Port: ch.AddPort.Port}
 	}
@@ -1707,13 +1721,18 @@ func (p *PersistentAPI) SetDevHost(name, answer string, sign run.HostSignIn) (*P
 // and saves the folder picked, held to the share folder's guards; a cancel
 // changes nothing.
 func (p *PersistentAPI) ChooseShare(name string) (*PersistentAgentView, error) {
+	return p.chooseShare(name, p.app.pickDirectoryUnmarked)
+}
+
+// chooseShare saves the folder pick returns as the agent's share folder.
+func (p *PersistentAPI) chooseShare(name string, pick func(title string) (string, error)) (*PersistentAgentView, error) {
 	a, err := p.agent(name)
 	if err != nil {
 		return nil, err
 	}
 	// Unmarked: a folder the agent writes into is not one a path binding
 	// may then take files from without the picker.
-	dir, err := p.app.pickDirectoryUnmarked("The " + a.Title + "'s share folder")
+	dir, err := pick("The " + a.Title + "'s share folder")
 	if err != nil {
 		return nil, err
 	}

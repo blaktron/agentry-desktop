@@ -19,6 +19,10 @@ package app
 // connects in a browser signed in to the site as that account, and that
 // the run the wait starts and a second start, which asks nothing, both
 // succeed.
+//
+// It needs the registry's scripted model: each run's task carries the marker
+// scripted-model:hosted-run-reply, so the script of that name answers every turn.
+// AGENTRY_LIVE_SCRIPTED=0 leaves it out, for a real model.
 
 import (
 	"os"
@@ -43,10 +47,12 @@ func TestLiveHostedRunConnectsOnceAndRunsTwice(t *testing.T) {
 	if reg == "" || token == "" || ref == "" || task == "" || pageFile == "" {
 		t.Skip("set AGENTRY_LIVE_HOSTED_CONNECT_REGISTRY, _TOKEN, _REF, _TASK and _PAGE to connect once and run twice In Agentry")
 	}
+	task = withScript(task, "hosted-run-reply")
 	keyring.MockInit()
 	setUserHome(t, t.TempDir())
 	t.Setenv("AGENTRY_RUNNER_HOME", t.TempDir())
 	t.Setenv(configdir.EnvVar, filepath.Join(t.TempDir(), "config"))
+	liveRegistry(t, reg)
 	s, err := settings.Load()
 	if err != nil {
 		t.Fatal(err)

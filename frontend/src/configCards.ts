@@ -110,7 +110,7 @@ const IMAGE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/;
 export function cardIcon(e: Pick<app.PersistentRosterEntry, "id" | "kind" | "name" | "icon" | "iconKey">): CardIcon {
   if (e.icon && IMAGE.test(e.icon)) return { kind: "image", src: e.icon };
   if (e.iconKey && GLYPHS.has(e.iconKey)) return { kind: "glyph", key: e.iconKey };
-  const byID: Record<string, string> = { share: "folder", data: "box", memory: "memory", heartbeat: "clock", "dependency-scan": "scan", commands: "terminal", egress: "globe", browser: "browser", "desktop:computer": "browser" };
+  const byID: Record<string, string> = { share: "folder", data: "box", memory: "memory", heartbeat: "clock", "dependency-scan": "scan", commands: "terminal", egress: "globe", browser: "browser", "desktop:computer": "browser", web: "search", fetch: "globe", unreviewed: "scan" };
   if (Object.hasOwn(byID, e.id)) return { kind: "glyph", key: byID[e.id] };
   const byKind: Record<string, string> = { files: "folder", memory: "memory", tasks: "clock", host: "host", port: "plug", knowledge: "book", skill: "skill", secret: "key", account: "person", meetings: "mic", calendar: "calendar", subagent: "box", voice: "person", desktop: "plug", "desktop-exec": "terminal" };
   if (Object.hasOwn(byKind, e.kind)) return { kind: "glyph", key: byKind[e.kind] };
@@ -167,10 +167,60 @@ export function cardState(agent: Pick<app.PersistentAgentView, "state">, e: Pick
  *  organization locks on; one that
  *  is on always, so it can be turned off whatever it waits for; one that is
  *  off unless it waits on an install, a sign-in or a set-up. */
-export function cardSwitches(e: Pick<app.PersistentRosterEntry, "fixed" | "state" | "on"> & { locked?: boolean }): boolean {
+export function cardSwitches(e: Pick<app.PersistentRosterEntry, "fixed" | "state" | "on"> & { locked?: boolean; id?: string; reason?: string }): boolean {
   // An entry an organization's managed settings lock on has no switch.
   if (e.fixed || e.locked) return false;
+  // Without AI Review carries the organization's refusal as its reason
+  // while it is off: the switch stays off, and the card says why.
+  if (bypassRefusal(e)) return false;
   return e.on || (e.state !== "installing" && e.state !== "needs-sign-in" && e.state !== "needs-set-up");
+}
+
+/** The id of the roster entry that runs the web tools, the browser and
+ *  fetch without AI Review. */
+export const UNREVIEWED_ID = "unreviewed";
+
+/** bypassRefusal is the sentence an organization's managed settings give
+ *  for refusing Without AI Review, or "" while the entry may be switched:
+ *  a card that is off and carries one is shown with a disabled switch. */
+export function bypassRefusal(e: Pick<app.PersistentRosterEntry, "on"> & { id?: string; reason?: string }): string {
+  return e.id === UNREVIEWED_ID && !e.on && e.reason ? e.reason : "";
+}
+
+/** isBypass says the entry is Without AI Review, whose card carries its
+ *  sentence as a warning. */
+export function isBypass(e: { id?: string }): boolean {
+  return e.id === UNREVIEWED_ID;
+}
+
+/** siteChange is the change that adds or removes hosts of an entry's site
+ *  list: the browser's or fetch's, or null for an entry that takes none. */
+export function siteChange(id: string, add: string[], remove: string[]): Partial<app.PersistentChange> | null {
+  switch (id) {
+    case "browser":
+      return { addBrowserSites: add, removeBrowserSites: remove };
+    case "fetch":
+      return { addFetchSites: add, removeFetchSites: remove };
+  }
+  return null;
+}
+
+/** sitesOf reads the hosts a person typed: separated by commas, spaces
+ *  or lines, without repeats. The runner checks each one's form. */
+export function sitesOf(text: string): string[] {
+  const out: string[] = [];
+  for (const h of text.split(/[\s,]+/)) {
+    const host = h.trim().toLowerCase();
+    if (host && !out.includes(host)) out.push(host);
+  }
+  return out;
+}
+
+/** siteListWords says what an entry's site list does today. */
+export function siteListWords(e: Pick<app.PersistentRosterEntry, "id" | "sites">): string {
+  const what = e.id === "browser" ? "browser" : "fetch";
+  const sites = e.sites ?? [];
+  return sites.length === 0 ? `The ${what} reaches any public address.` : `The ${what} reaches only: ${sites.join(", ")}.`;
 }
 
 /** What a server's card offers for its sign-in, or null for a server that

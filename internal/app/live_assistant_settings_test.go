@@ -1,7 +1,7 @@
 package app
 
 // The settings tools live: the Assistant started as the app starts it, asked
-// to read the settings of Runs, try to change one and open the section, its
+// to read the settings of Runs, change one and open the section, its
 // calls reaching this app's handler through the runner's supervisor. Skipped
 // unless AGENTRY_LIVE_SETTINGS=1:
 //
@@ -14,8 +14,8 @@ package app
 // The model's key is read from the variable the policy names. An AI Review
 // key is kept in an in-memory keychain. What it holds: settings_read,
 // settings_change and settings_open each reached this app's handler; the
-// Runs section was opened on the page; nothing was asked or changed; and no
-// answer the agent was given carries the key.
+// Runs section was opened on the page; the one change asked the person, who
+// agreed, and was written; and no answer the agent was given carries the key.
 
 import (
 	"context"
@@ -125,11 +125,14 @@ func TestLiveAssistantSettings(t *testing.T) {
 		t.Errorf("the page was asked to open %v", opened)
 	}
 	mu.Unlock()
-	if len(asked) != consents {
-		t.Errorf("a settings tool raised a dialog: %v", asked[consents:])
+	if len(asked) != consents+1 || !strings.Contains(asked[consents], "Remember recent runs") {
+		t.Errorf("the change should have asked once: %v", asked[consents:])
 	}
-	if after, _ := os.ReadFile(mustSettingsPath(t)); string(after) != string(before) {
-		t.Errorf("the settings changed:\n%s", after)
+	if after, _ := os.ReadFile(mustSettingsPath(t)); string(after) == string(before) {
+		t.Error("the agreed change was not written")
+	}
+	if on, _ := settings.Load(); on.RememberRuns == nil || *on.RememberRuns {
+		t.Error("recent runs are still remembered")
 	}
 }
 

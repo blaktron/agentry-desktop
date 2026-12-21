@@ -24,6 +24,12 @@ package app
 // the picked folder and submits it publicly with no edit in between, its
 // native warning (the cost and public) answered Yes. The form's checks must
 // pass as the draft came, or Submit would be greyed.
+//
+// It needs the registry's scripted model: the description carries the marker
+// scripted-model:hosted-draft, so the script of that name answers every turn: two reports, then
+// a fixed draft. A script names its draft the same way every time, so on it
+// Submit and the publish give the name a suffix of the time first.
+// AGENTRY_LIVE_SCRIPTED=0 leaves it out, for a real model.
 
 import (
 	"context"
@@ -57,6 +63,7 @@ func TestLiveDescribeInAgentry(t *testing.T) {
 	setUserHome(t, home)
 	t.Setenv("AGENTRY_RUNNER_HOME", t.TempDir())
 	t.Setenv(configdir.EnvVar, filepath.Join(t.TempDir(), "config"))
+	liveRegistry(t, reg)
 	s, err := settings.Load()
 	if err != nil {
 		t.Fatal(err)
@@ -143,7 +150,7 @@ func TestLiveDescribeInAgentry(t *testing.T) {
 		return d
 	}
 
-	description := "Every Monday, read the week's closed GitHub issues in one repository I name and write a short Markdown summary of what changed, grouped by label."
+	description := withScript("Every Monday, read the week's closed GitHub issues in one repository I name and write a short Markdown summary of what changed, grouped by label.", "hosted-draft")
 	hints := []string{"The services or sites it works with: GitHub", "It runs on its own, from a task, with no conversation.",
 		"An example of the output wanted: a Markdown list, one line per issue, with a link"}
 	// With AGENTRY_LIVE_HOSTED_DRAFT_PACK, the name of a knowledge pack the
@@ -183,6 +190,7 @@ func TestLiveDescribeInAgentry(t *testing.T) {
 	t.Logf("validate: passed %v, %d errors, %d warnings, %d findings %s", res.Passed, res.ErrorCount, res.WarnCount, len(res.Findings), res.ManifestError)
 
 	if os.Getenv("AGENTRY_LIVE_HOSTED_DRAFT_SUBMIT") == "1" {
+		d.Model.Name = fresh(d.Model.Name)
 		sum := b.Summary(*d.Model, d.Unmentioned)
 		t.Logf("summary: %s — %s; %d keys, %d websites, %d servers, grants %q; unnamed %v; check %+v",
 			sum.Name, sum.Summary, len(sum.Keys), len(sum.Websites), len(sum.Servers), sum.Grants, sum.AnyUnnamed, d.Check)
@@ -267,6 +275,7 @@ func TestLiveDescribeInAgentry(t *testing.T) {
 		// before they publish: here, the two rules a draft has been seen to
 		// fail: a guide that says too much, a choice named twice.
 		m := *d.Model
+		m.Name = fresh(m.Name)
 		for i := range m.Guide.Connect {
 			if len(m.Guide.Connect[i].Help) > 300 {
 				m.Guide.Connect[i].Help = m.Guide.Connect[i].Help[:297] + "..."

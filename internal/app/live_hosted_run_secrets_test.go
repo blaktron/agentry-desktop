@@ -16,6 +16,11 @@ package app
 // offered with the name declared, that the first start is refused
 // secret-missing naming it, that the value set with keep false lets the
 // second start run, and that the run finishes; the value is never logged.
+//
+// It needs the registry's scripted model: the task carries the marker
+// scripted-model:hosted-triage, so the script of that name answers every turn: one
+// list_issues call, then a reply.
+// AGENTRY_LIVE_SCRIPTED=0 leaves it out, for a real model.
 
 import (
 	"os"
@@ -40,10 +45,12 @@ func TestLiveHostedRunWithASecret(t *testing.T) {
 	if reg == "" || token == "" || ref == "" || name == "" || value == "" {
 		t.Skip("set AGENTRY_LIVE_HOSTED_SECRET_REGISTRY, _TOKEN, _REF, _NAME and _VALUE to run one hosted run with a secret")
 	}
+	task := withScript("List the open issues of octocat/Hello-World and stop.", "hosted-triage")
 	keyring.MockInit()
 	setUserHome(t, t.TempDir())
 	t.Setenv("AGENTRY_RUNNER_HOME", t.TempDir())
 	t.Setenv(configdir.EnvVar, filepath.Join(t.TempDir(), "config"))
+	liveRegistry(t, reg)
 	s, err := settings.Load()
 	if err != nil {
 		t.Fatal(err)
@@ -68,7 +75,7 @@ func TestLiveHostedRunWithASecret(t *testing.T) {
 
 	out := t.TempDir()
 	r.app.markPicked(out)
-	start, err := r.StartHostedRun(reg, ref, "List the open issues of octocat/Hello-World and stop.", nil, out, nil, nil, false, false, nil, "")
+	start, err := r.StartHostedRun(reg, ref, task, nil, out, nil, nil, false, false, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +89,7 @@ func TestLiveHostedRunWithASecret(t *testing.T) {
 	}
 	out2 := t.TempDir()
 	r.app.markPicked(out2)
-	start, err = r.StartHostedRun(reg, ref, "List the open issues of octocat/Hello-World and stop.", nil, out2, nil, nil, false, false, nil, "")
+	start, err = r.StartHostedRun(reg, ref, task, nil, out2, nil, nil, false, false, nil, "")
 	if err != nil || start.Run == nil {
 		t.Fatalf("the second start: %+v, %v", start, err)
 	}

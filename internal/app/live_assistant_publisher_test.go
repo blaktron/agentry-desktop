@@ -160,6 +160,10 @@ func TestLiveAssistantForkAndSubmit(t *testing.T) {
 // holds: the revision and the submission were each asked once, naming the
 // Assistant, the revision ran In Agentry, and the QuickAgent has a new
 // version.
+//
+// It needs a real model and carries no script marker: the Assistant
+// chooses which tools to call and works out the next version itself, and
+// that choice is what it checks.
 func TestLiveAssistantRevise(t *testing.T) {
 	if os.Getenv("AGENTRY_LIVE_PUBLISHER") != "1" || os.Getenv("AGENTRY_LIVE_PUBLISHER_REVISE") == "" {
 		t.Skip("uses a model, a registry sign-in and credits: set AGENTRY_LIVE_PUBLISHER=1 and AGENTRY_LIVE_PUBLISHER_REVISE (see the file's comment)")

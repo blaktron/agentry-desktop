@@ -7036,6 +7036,17 @@ export class PersistentChange {
      */
     "model"?: string | null;
 
+    /**
+     * AddBrowserSites and RemoveBrowserSites change the hosts a persistent
+     * agent's browser is limited to; AddFetchSites and RemoveFetchSites do
+     * the same for its fetch. A host is a name such as api.example.com, or
+     * *.example.com for its subdomains too.
+     */
+    "addBrowserSites"?: string[];
+    "removeBrowserSites"?: string[];
+    "addFetchSites"?: string[];
+    "removeFetchSites"?: string[];
+
     /** Creates a new PersistentChange instance. */
     constructor($$source: Partial<PersistentChange> = {}) {
 
@@ -7048,12 +7059,28 @@ export class PersistentChange {
     static createFrom($$source: any = {}): PersistentChange {
         const $$createField5_0 = $$createType163;
         const $$createField10_0 = $$createType165;
+        const $$createField12_0 = $$createType6;
+        const $$createField13_0 = $$createType6;
+        const $$createField14_0 = $$createType6;
+        const $$createField15_0 = $$createType6;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("addPort" in $$parsedSource) {
             $$parsedSource["addPort"] = $$createField5_0($$parsedSource["addPort"]);
         }
         if ("switch" in $$parsedSource) {
             $$parsedSource["switch"] = $$createField10_0($$parsedSource["switch"]);
+        }
+        if ("addBrowserSites" in $$parsedSource) {
+            $$parsedSource["addBrowserSites"] = $$createField12_0($$parsedSource["addBrowserSites"]);
+        }
+        if ("removeBrowserSites" in $$parsedSource) {
+            $$parsedSource["removeBrowserSites"] = $$createField13_0($$parsedSource["removeBrowserSites"]);
+        }
+        if ("addFetchSites" in $$parsedSource) {
+            $$parsedSource["addFetchSites"] = $$createField14_0($$parsedSource["addFetchSites"]);
+        }
+        if ("removeFetchSites" in $$parsedSource) {
+            $$parsedSource["removeFetchSites"] = $$createField15_0($$parsedSource["removeFetchSites"]);
         }
         return new PersistentChange($$parsedSource as Partial<PersistentChange>);
     }
@@ -7466,6 +7493,14 @@ export class PersistentRosterEntry {
     "shareRefusal"?: string;
 
     /**
+     * Sited says the entry takes a site list (a persistent agent's browser
+     * or fetch), and Sites is that list: the hosts it is limited to, none
+     * meaning any public address.
+     */
+    "sited"?: boolean;
+    "sites"?: string[];
+
+    /**
      * IconKey names the bundled glyph a built-in's server is drawn with;
      * Icon is the kept icon of a server the person added, as a data: URL
      * (a PNG, JPEG or WebP of at most 256 KiB); neither for a monogram.
@@ -7536,7 +7571,11 @@ export class PersistentRosterEntry {
      * Creates a new PersistentRosterEntry instance from a string or object.
      */
     static createFrom($$source: any = {}): PersistentRosterEntry {
+        const $$createField15_0 = $$createType6;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("sites" in $$parsedSource) {
+            $$parsedSource["sites"] = $$createField15_0($$parsedSource["sites"]);
+        }
         return new PersistentRosterEntry($$parsedSource as Partial<PersistentRosterEntry>);
     }
 }
@@ -12376,6 +12415,12 @@ export class SessionEventView {
     "path"?: string;
     "digest"?: string;
     "reason"?: string;
+
+    /**
+     * Detail is, on an overseer note, what the overseer said: the note's
+     * text is one quiet line, and this is what it opens to.
+     */
+    "detail"?: string;
 
     /**
      * InputTokens, OutputTokens, TotalTokens and CostUSD are a usage

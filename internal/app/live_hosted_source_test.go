@@ -18,6 +18,10 @@ package app
 // schedule with "Save in Agentry" ticked and runs it now; each run must
 // succeed, and the schedule and the key saved in Agentry are removed at
 // the end. The token is never logged.
+//
+// It needs the registry's scripted model: each run's task carries the marker
+// scripted-model:hosted-run-reply, so the script of that name answers every turn.
+// AGENTRY_LIVE_SCRIPTED=0 leaves it out, for a real model.
 
 import (
 	"context"
@@ -47,11 +51,13 @@ func TestLiveHostedRunAndScheduleWithASource(t *testing.T) {
 	if reg == "" || token == "" || ref == "" || repo == "" || key == "" {
 		t.Skip("set AGENTRY_LIVE_HOSTED_SOURCE_REGISTRY, _TOKEN, _REF, _REPO and _KEY to run hosted runs and a schedule with a source")
 	}
+	task := withScript("Read the repository and summarise what it is for in three sentences.", "hosted-run-reply")
 	keyring.MockInit()
 	t.Setenv(modelkey.EnvNoKeyring, "")
 	setUserHome(t, t.TempDir())
 	t.Setenv("AGENTRY_RUNNER_HOME", t.TempDir())
 	t.Setenv(configdir.EnvVar, filepath.Join(t.TempDir(), "config"))
+	liveRegistry(t, reg)
 	s, err := settings.Load()
 	if err != nil {
 		t.Fatal(err)
@@ -93,7 +99,7 @@ func TestLiveHostedRunAndScheduleWithASource(t *testing.T) {
 	r, _ := newRunAPI(t)
 	out := t.TempDir()
 	r.app.markPicked(out)
-	start, err := r.StartHostedRun(reg, ref, "Read the repository and summarise what it is for in three sentences.", nil, out, intake, nil, false, false, map[string]string{"repo": key}, "")
+	start, err := r.StartHostedRun(reg, ref, task, nil, out, intake, nil, false, false, map[string]string{"repo": key}, "")
 	if err != nil || start.Run == nil {
 		t.Fatalf("the typed-token start: %+v, %v", start, err)
 	}
@@ -106,7 +112,7 @@ func TestLiveHostedRunAndScheduleWithASource(t *testing.T) {
 	r, _ = newRunAPI(t)
 	out = t.TempDir()
 	r.app.markPicked(out)
-	start, err = r.StartHostedRun(reg, ref, "Read the repository and summarise what it is for in three sentences.", nil, out, intake, nil, false, false, nil, "")
+	start, err = r.StartHostedRun(reg, ref, task, nil, out, intake, nil, false, false, nil, "")
 	if err != nil || start.Run == nil {
 		t.Fatalf("the saved-key start: %+v, %v", start, err)
 	}
@@ -115,7 +121,7 @@ func TestLiveHostedRunAndScheduleWithASource(t *testing.T) {
 	// A schedule In Agentry, the key saved there with leave, run now.
 	app := &App{ctx: ctx, confirm: func(context.Context, string, string) (bool, error) { return true, nil }}
 	sch := &ScheduleAPI{app: app, run: &RunAPI{app: app}}
-	made, err := sch.HostedAdd(HostedScheduleRequest{Registry: reg, Ref: ref, Task: "Read the repository and summarise it.", Intake: intake,
+	made, err := sch.HostedAdd(HostedScheduleRequest{Registry: reg, Ref: ref, Task: withScript("Read the repository and summarise it.", "hosted-run-reply"), Intake: intake,
 		SaveSourceKeys: true, When: schedules.When{Kind: "daily", Time: "03:00", Zone: "UTC"}})
 	if err != nil || made.ID == "" {
 		t.Fatalf("the schedule: %+v, %v", made, err)
