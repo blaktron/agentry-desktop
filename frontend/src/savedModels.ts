@@ -37,6 +37,7 @@ export interface SavedModelRow {
   provider: string;
   model: string;
   contextWindow?: number;
+  compactAt?: number;
   default: boolean;
   users: ModelUser[];
 }

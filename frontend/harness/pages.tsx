@@ -74,7 +74,13 @@ const meetingAPI = {
 // reached, with Retry.
 const modelsHash = window.location.hash;
 let harnessChosen = modelsHash === "#harness-agentry" ? "agentry-harness" : "docker-agent";
-const harnessChoice = () => ({ harness: harnessChosen, choices: ["docker-agent", "agentry-harness"], runsOn: harnessChosen, policyPath: "~/.agentry/runner/policy.yaml" });
+let overseerChosen = modelsHash === "#harness-agentry" ? "a2" : "";
+const overseerOptions = [{ id: "a1", name: "Claude Sonnet", reason: "" }, { id: "a2", name: "Qwen on the home GPU", reason: "" }, { id: "a3", name: "Tiny local", reason: "its context window is smaller than the run's" }];
+const harnessChoice = () => {
+  const o = overseerOptions.find((x) => x.id === overseerChosen);
+  return { harness: harnessChosen, choices: ["docker-agent", "agentry-harness"], runsOn: harnessChosen, policyPath: "~/.agentry/runner/policy.yaml",
+    overseer: o ? { id: o.id, name: o.name, occasions: "summaries, loop messages, turn ends and a check every 8 calls" } : null, overseerOptions };
+};
 const smProviders = () => [
   { id: "anthropic", vendor: "anthropic", way: "key", keyEnv: "ANTHROPIC_API_KEY", keySource: "keyring", state: modelsHash === "#models-key-missing" ? "key-missing" : "ready", models: ["a1"] },
   { id: "custom-home-gpu", vendor: "custom", name: "Home GPU", baseUrl: "http://gpu-box.lan:8000/v1", way: "key", takesNoKey: true, state: "ready",
@@ -1781,6 +1787,7 @@ g.go = { app: {
     // Settings → Models and keys → Harness: Docker Agent unless the hash is
     // #harness-agentry, which has the Agentry harness chosen.
     ContainerHarness: async () => harnessChoice(),
+    SetOverseer: async (ref: string) => { overseerChosen = ref === "off" ? "" : ref; return harnessChoice(); },
     SetContainerHarness: async (name: string) => { harnessChosen = name; return harnessChoice(); },
     ModelChoices: async () => smChoices(),
     ProviderModels: async (id: string) => (id === "openai" ? { models: [{ id: "gpt-5.5" }, { id: "gpt-5.5-mini" }], suggested: [], error: "", warning: "" }

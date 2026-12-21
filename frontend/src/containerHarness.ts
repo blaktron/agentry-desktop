@@ -78,3 +78,21 @@ export function changedLine(to: string): string {
   const base = `Runs, chats and persistent agents on this computer use ${harnessPhrase(to)} from their next start. One under way finishes on the harness it started on.`;
   return to === DEFAULT_HARNESS ? base : `${base} An Agentry CLI on this computer older than v0.7.57 cannot read the runner policy while it holds this choice: update it, or choose Docker Agent again.`;
 }
+
+/** The overseer's choice as the settings card holds it: the saved models it
+ *  can be and the reason each other one cannot, from the CLI's own check. */
+export interface OverseerOptionRow { id: string; name: string; reason?: string }
+
+/** The models offered as the overseer, each with why it is not available
+ *  when it is not. */
+export function overseerChoices(options: OverseerOptionRow[] | undefined): { offered: OverseerOptionRow[]; refused: OverseerOptionRow[] } {
+  const all = options ?? [];
+  return { offered: all.filter((o) => !o.reason), refused: all.filter((o) => !!o.reason) };
+}
+
+/** What choosing or clearing the overseer says once it is saved. */
+export function overseerChangedLine(name: string | null): string {
+  return name
+    ? `${name} is the overseer from the next start of a run, chat or persistent agent. One under way keeps what it started with. An Agentry CLI on this computer older than v0.7.72 cannot read the runner policy while it holds this choice: update it, or turn the overseer off.`
+    : "The overseer is off from the next start of a run, chat or persistent agent.";
+}

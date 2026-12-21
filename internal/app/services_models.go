@@ -105,6 +105,12 @@ func (r *RunAPI) ContainerHarness() (*run.HarnessChoice, error) {
 	return run.ContainerHarness()
 }
 
+// SetOverseer chooses the saved model that is the Agentry harness's overseer,
+// by id or name, or "off" for none, as `agentry harness overseer` does.
+func (r *RunAPI) SetOverseer(ref string) (*run.HarnessChoice, error) {
+	return run.SetOverseer(ref)
+}
+
 // SetContainerHarness chooses the container harness runs, chats and
 // persistent agents on this computer use from their next start: the
 // policy's containerHarness, the key `agentry harness use` sets.

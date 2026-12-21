@@ -12378,6 +12378,12 @@ export class SessionEventView {
     "reason"?: string;
 
     /**
+     * Detail is, on an overseer note, what the overseer said: the note's
+     * text is one quiet line, and this is what it opens to.
+     */
+    "detail"?: string;
+
+    /**
      * InputTokens, OutputTokens, TotalTokens and CostUSD are a usage
      * event's, from a session on this computer only; a session In Agentry's
      * frames carry none.

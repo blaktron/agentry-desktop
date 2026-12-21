@@ -201,6 +201,7 @@ export function ModelsSettings({ onOpenAccount }: { onOpenAccount?: () => void }
                   <div className="muted small selectable">
                     {p ? providerName(p) : m.provider} · <span className="mono">{m.model}</span>
                     {m.contextWindow ? <> · context {m.contextWindow.toLocaleString("en-US")} tokens</> : null}
+                    {m.compactAt ? <> · summarised at {m.compactAt.toLocaleString("en-US")}</> : null}
                   </div>
                   {badge && badge.tone === "warn" && p && (
                     <p className="small saved-model-fix">
@@ -593,7 +594,7 @@ function AddProviderDialog({ taken, names, first, kept, onKept, onClose, onSaved
         }
         RunAPI.SetupStatus().then(setStatus).catch(() => undefined);
       }
-      return RunAPI.AddProviderModel(np, { name: name.trim(), model: model.trim(), contextWindow: windowTokens, makeDefault, agreedToMessage: ok });
+      return RunAPI.AddProviderModel(np, { name: name.trim(), model: model.trim(), contextWindow: windowTokens, setCompactAt: false, compactAt: 0, makeDefault, agreedToMessage: ok });
     }, agreed);
   }
 
@@ -734,7 +735,7 @@ function AddModelDialog({ provider, names, onClose, onSaved }: {
 
   const { tokens: windowTokens, error: windowError } = parseContextWindow(window);
   const held = !model.trim() ? "pick or type a model" : !name.trim() ? "name the model" : windowError ? `the context window must be ${windowError}` : "";
-  const add = (agreed: boolean) => s.save((ok) => RunAPI.AddSavedModel(provider.id, { name: name.trim(), model: model.trim(), contextWindow: windowTokens, makeDefault, agreedToMessage: ok }), agreed);
+  const add = (agreed: boolean) => s.save((ok) => RunAPI.AddSavedModel(provider.id, { name: name.trim(), model: model.trim(), contextWindow: windowTokens, setCompactAt: false, compactAt: 0, makeDefault, agreedToMessage: ok }), agreed);
   const options = provider.way === "copilot" && copilotModels ? copilotOffered(copilotModels.map((m) => m.id)).map((id) => ({ id, label: copilotModelLabel(id, copilotModels) }))
     : (offered?.models ?? []).map((m) => ({ id: m.id, label: modelOptionLabel(m) }));
 
@@ -770,11 +771,13 @@ function EditModelDialog({ model: m, provider, onClose, onSaved }: {
   const [name, setName] = useState(m.name);
   const [model, setModel] = useState(m.model);
   const [window, setWindow] = useState(m.contextWindow ? String(m.contextWindow) : "");
+  const [compact, setCompact] = useState(m.compactAt ? String(m.compactAt) : "");
   const s = useSave(onSaved);
+  const { tokens: compactTokens, error: compactError } = parseContextWindow(compact);
   const { tokens: windowTokens, error: windowError } = parseContextWindow(window);
   const own = provider?.vendor === "custom";
-  const held = !name.trim() ? "name the model" : !model.trim() ? "type a model id" : windowError ? `the context window must be ${windowError}` : "";
-  const save = (agreed: boolean) => s.save((ok) => RunAPI.EditSavedModel(m.id, { name: name.trim(), model: model.trim(), contextWindow: own && windowTokens !== (m.contextWindow ?? 0) ? windowTokens : 0, makeDefault: false, agreedToMessage: ok }), agreed);
+  const held = !name.trim() ? "name the model" : !model.trim() ? "type a model id" : windowError ? `the context window must be ${windowError}` : compactError ? `the summary size must be ${compactError}` : "";
+  const save = (agreed: boolean) => s.save((ok) => RunAPI.EditSavedModel(m.id, { name: name.trim(), model: model.trim(), contextWindow: own && windowTokens !== (m.contextWindow ?? 0) ? windowTokens : 0, setCompactAt: compactTokens !== (m.compactAt ?? 0), compactAt: compactTokens, makeDefault: false, agreedToMessage: ok }), agreed);
   return (
     <Modal title={`Edit ${m.name}`} onClose={onClose}>
       <div data-edit-model={m.id}>
@@ -794,6 +797,15 @@ function EditModelDialog({ model: m, provider, onClose, onSaved }: {
             {windowError && <span className="muted small field-hint">The window must be {windowError}.</span>}
           </label>
         )}
+        <label className="field">
+          <span className="field-label">Summary size</span>
+          <Input type="text" inputMode="numeric" className="mono" value={compact} onChange={(e) => setCompact(e.target.value)} disabled={s.busy} aria-label="Summary size" />
+          <span className="muted small field-hint">
+            The size in tokens at which the Agentry harness summarises a conversation on this model. Leave it empty to
+            summarise at the harness&apos;s own point. It cannot be past the context window.
+          </span>
+          {compactError && <span className="muted small field-hint">The summary size must be {compactError}.</span>}
+        </label>
         <ErrorBox error={s.error} />
         {s.refusal && <RefusalBox refusal={s.refusal} busy={s.busy} onRetry={() => void save(false)} onPick={setModel} />}
         <p className="row" style={{ justifyContent: "flex-end" }}>

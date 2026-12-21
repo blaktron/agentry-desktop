@@ -144,6 +144,9 @@ export default function SessionChat({ c }: { c: ChatRecord }) {
           );
           if (l.kind === "end") return <div key={i} className="chat-note warn">{endText(l.reason, outOfCredits)}</div>;
           if (l.kind === "warn") return <div key={i} className="chat-note warn">{l.text}</div>;
+          if (l.kind === "overseer") return l.detail
+            ? <details key={i} className="chat-note" data-overseer-note><summary>· {l.text}</summary><div className="selectable">{l.detail}</div></details>
+            : <div key={i} className="chat-note" data-overseer-note>· {l.text}</div>;
           return <div key={i} className="chat-note">· {l.text}</div>;
         })}
         {chat.streaming && (
