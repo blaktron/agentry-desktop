@@ -430,3 +430,18 @@ test("a message sent during a turn is drawn where it was sent, counted, and mark
   const again = applyEvent(chat, { kind: "steered", time: t }, Date.now());
   assert.equal(again.lines, chat.lines);
 });
+
+test("an overseer's note is one quiet line that opens to what it said, and is no turn, answer or message of the person's", () => {
+  let c = newChat("", "go");
+  c = applyEvent(c, { kind: "user_turn", time: "2026-12-20T10:00:00Z", text: "Go." }, Date.now());
+  const turns = c.turns;
+  c = applyEvent(c, { kind: "overseer", time: "2026-12-20T10:00:05Z", text: "Checked the plan and sent guidance", detail: "  You are re-reading what you have; list the folder first.  " }, Date.now());
+  c = applyEvent(c, { kind: "overseer", time: "2026-12-20T10:00:06Z", text: "Checked the plan" }, Date.now());
+  c = applyEvent(c, { kind: "overseer", time: "2026-12-20T10:00:07Z", text: "   " }, Date.now());
+  assert.deepEqual(c.lines.slice(1), [
+    { kind: "overseer", text: "Checked the plan and sent guidance", detail: "You are re-reading what you have; list the folder first." },
+    { kind: "overseer", text: "Checked the plan" },
+  ]);
+  assert.equal(c.turns, turns);
+  assert.equal(c.busy, true);
+});

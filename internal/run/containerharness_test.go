@@ -5,7 +5,9 @@ package run
 // and the app agree.
 
 import (
+	"context"
 	"errors"
+	"io"
 	"os"
 	"strings"
 	"testing"
@@ -113,5 +115,83 @@ func TestContainerHarnessSaysASignInModelRunsOnItsVendorsHarness(t *testing.T) {
 	}
 	if got.Harness != adapter.AgentryHarnessAdapterName || got.RunsOn != adapter.CodexImageAdapterName {
 		t.Fatalf("a ChatGPT plan's default model reads as %+v, want the choice kept and runs on codex-image", got)
+	}
+}
+
+func TestTheOverseerIsChosenAmongTheSavedModelsAndOnlyWhileTheAgentryHarnessIs(t *testing.T) {
+	l := newLab(t)
+	mustSave(t)(AddProviderModel(context.Background(), labEndpoint, ModelDraft{Name: "Qwen", Model: "qwen3"}, io.Discard))
+	llama := mustSave(t)(AddModel(context.Background(), "custom-lab", ModelDraft{Name: "Llama", Model: "llama4", ContextWindow: 65536}, io.Discard))
+	mustSave(t)(AddModel(context.Background(), "custom-lab", ModelDraft{Name: "Small", Model: "qwen3", ContextWindow: 16384}, io.Discard))
+
+	got, err := ContainerHarness()
+	if err != nil || got.Overseer != nil || len(got.OverseerOptions) != 3 {
+		t.Fatalf("a policy with none: %+v %v", got, err)
+	}
+	// The default is the Agentry harness's to take it, and not yet chosen.
+	if _, err := SetOverseer("Llama"); err == nil || !strings.Contains(err.Error(), "choose it first") {
+		t.Fatalf("on Docker Agent: %v", err)
+	}
+	if _, err := SetContainerHarness("agentry-harness"); err != nil {
+		t.Fatal(err)
+	}
+	got, err = SetOverseer("Llama")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Overseer == nil || got.Overseer.ID != llama.ID || got.Overseer.Name != "Llama" || !strings.Contains(got.Overseer.Occasions, "summaries") {
+		t.Fatalf("after choosing: %+v", got.Overseer)
+	}
+	pol := l.policy(t)
+	if pol.OverseerBlock == nil || pol.OverseerBlock.Model != llama.ID {
+		t.Fatalf("the CLI's policy holds %+v", pol.OverseerBlock)
+	}
+	// Models whose window is smaller than the default's are not offered, with the reason.
+	reasons := map[string]string{}
+	for _, o := range got.OverseerOptions {
+		reasons[o.Name] = o.Reason
+	}
+	if reasons["Qwen"] != "" || reasons["Llama"] != "" || !strings.Contains(reasons["Small"], "smaller than the default model's") {
+		t.Fatalf("options: %+v", got.OverseerOptions)
+	}
+	if _, err := SetOverseer("Small"); err == nil || !strings.Contains(err.Error(), "smaller than the default model's") {
+		t.Fatalf("a model with a small window: %v", err)
+	}
+	if _, err := SetOverseer("nope"); err == nil || !strings.Contains(err.Error(), "not a saved model") {
+		t.Fatalf("an unknown model: %v", err)
+	}
+
+	// Off takes the key out.
+	got, err = SetOverseer("off")
+	if err != nil || got.Overseer != nil {
+		t.Fatalf("off: %+v %v", got, err)
+	}
+	if text, _ := os.ReadFile(got.PolicyPath); strings.Contains(string(text), "\noverseer:") {
+		t.Fatalf("off leaves the key:\n%s", text)
+	}
+}
+
+func TestASavedModelsSummarySizeIsSetAndClearedAndLeftAloneByAnEditThatDoesNotSetIt(t *testing.T) {
+	newLab(t)
+	sm := mustSave(t)(AddProviderModel(context.Background(), labEndpoint, ModelDraft{Name: "Qwen", Model: "qwen3"}, io.Discard))
+	edit := func(d ModelDraft) *SavedModel {
+		t.Helper()
+		res, err := EditModel(context.Background(), sm.ID, d, io.Discard)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res.Saved
+	}
+	if got := edit(ModelDraft{SetCompactAt: true, CompactAt: 20000}); got.CompactAt != 20000 {
+		t.Fatalf("set: %+v", got)
+	}
+	if got := edit(ModelDraft{Name: "Renamed"}); got.CompactAt != 20000 || got.Name != "Renamed" {
+		t.Fatalf("an edit that does not set it: %+v", got)
+	}
+	if _, err := EditModel(context.Background(), sm.ID, ModelDraft{SetCompactAt: true, CompactAt: 40000}, io.Discard); err == nil || !strings.Contains(err.Error(), "summary size") {
+		t.Fatalf("past the window: %v", err)
+	}
+	if got := edit(ModelDraft{SetCompactAt: true}); got.CompactAt != 0 {
+		t.Fatalf("cleared: %+v", got)
 	}
 }

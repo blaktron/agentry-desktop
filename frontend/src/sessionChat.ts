@@ -30,6 +30,9 @@ export interface SessionEvent {
   path?: string;
   digest?: string;
   reason?: string;
+  /** On an overseer note, what the overseer said: text is its one quiet
+   *  line and detail what that line opens to. */
+  detail?: string;
   /** A usage event's tokens for its turn (this machine's harnesses; a
    *  session In Agentry carries none). totalTokens is
    *  a harness's that gives no input/output split. */
@@ -48,6 +51,7 @@ export type Line =
   | { kind: "assistant"; text: string }
   | { kind: "told"; text: string; task?: string }
   | { kind: "note"; text: string }
+  | { kind: "overseer"; text: string; detail?: string }
   | { kind: "warn"; text: string }
   | { kind: "end"; reason: string };
 
@@ -177,6 +181,11 @@ export function applyEvent(c: Chat, ev: SessionEvent, now: number): Chat {
     // (a task's reminder): the agent's word to them, apart from the turn.
     case "tell":
       return text.trim() ? { ...next, lines: [...c.lines, { kind: "told", text: text.trim(), ...(ev.task ? { task: ev.task } : {}) }] } : next;
+    // The overseer's note: one quiet line in the same conversation, opened to
+    // what it said. It is neither the agent's answer nor the person's message,
+    // and is not counted as a turn.
+    case "overseer":
+      return text.trim() ? { ...next, lines: [...c.lines, { kind: "overseer", text: text.trim(), ...(ev.detail?.trim() ? { detail: ev.detail.trim() } : {}) }] } : next;
     // The runner's own word in the chat: a persistent agent applying a
     // change at its next turn.
     case "notice":

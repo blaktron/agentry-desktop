@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import * as RunAPI from "../../bindings/github.com/blaktron/agentry-desktop/internal/app/runapi";
 import * as run from "../../bindings/github.com/blaktron/agentry-desktop/internal/run/models";
 import { Card, ErrorBox, Notice, Spinner } from "../ui";
-import { HARNESS_OPTIONS, changedLine, runsOnLine, signInLines } from "../containerHarness";
+import { HARNESS_OPTIONS, changedLine, overseerChangedLine, overseerChoices, runsOnLine, signInLines } from "../containerHarness";
 
 /** Settings → Models and keys → Harness: which container harness drives the
  *  model in runs, chats and persistent agents on this computer. The choice
@@ -46,6 +46,23 @@ export function HarnessSettings() {
     }
   }
 
+  async function chooseOverseer(ref: string) {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const next = await RunAPI.SetOverseer(ref);
+      setChoice(next);
+      setNotice(overseerChangedLine(next.overseer?.name ?? null));
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const overseer = overseerChoices(choice?.overseerOptions);
+  const onAgentry = choice?.harness === "agentry-harness";
   const vendorLines = [...(choice ? [runsOnLine(choice)] : []), ...signInLines(providers)].filter((l): l is string => !!l);
 
   return (
@@ -72,6 +89,28 @@ export function HarnessSettings() {
                 </span>
               </label>
             ))}
+          </div>
+        )}
+        {choice && (
+          <div className="field" data-overseer-setting={choice.overseer?.id ?? "off"}>
+            <label className="field-label" htmlFor="overseer-model">Overseer</label>
+            <select id="overseer-model" className="input" value={choice.overseer?.id ?? ""} disabled={busy || (!onAgentry && !choice.overseer)}
+              onChange={(e) => void chooseOverseer(e.target.value || "off")}>
+              <option value="">Off</option>
+              {overseer.offered.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+            </select>
+            <span className="muted small field-hint">
+              A second saved model that reads the whole run beside the Agentry harness: it writes the summaries, words the
+              messages when a run goes in circles, reads a turn&apos;s end against the task and checks progress every few calls.
+              It is sent no tool, its requests count in the run&apos;s cost, and a chat shows what it says as a quiet line.
+              {choice.overseer ? <> It is used for {choice.overseer.occasions}.</> : null}
+            </span>
+            {!onAgentry && <Notice tone="info">The overseer is part of the Agentry harness: choose it above first.</Notice>}
+            {overseer.refused.length > 0 && (
+              <ul className="muted small" data-overseer-refused>
+                {overseer.refused.map((o) => <li key={o.id}><strong>{o.name}</strong> cannot be the overseer: {o.reason}</li>)}
+              </ul>
+            )}
           </div>
         )}
         {busy && <Spinner label="Saving…" />}

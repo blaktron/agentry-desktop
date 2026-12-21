@@ -209,6 +209,9 @@ type SessionEventView struct {
 	Path       string `json:"path,omitempty"`
 	Digest     string `json:"digest,omitempty"`
 	Reason     string `json:"reason,omitempty"`
+	// Detail is, on an overseer note, what the overseer said: the note's
+	// text is one quiet line, and this is what it opens to.
+	Detail string `json:"detail,omitempty"`
 	// InputTokens, OutputTokens, TotalTokens and CostUSD are a usage
 	// event's, from a session on this computer only; a session In Agentry's
 	// frames carry none.
@@ -222,7 +225,7 @@ type SessionEventView struct {
 func eventView(ev session.Event) SessionEventView {
 	return SessionEventView{
 		Kind: string(ev.Kind), Time: ev.Time.Format(time.RFC3339Nano), Text: ev.Text, Synthetic: ev.Synthetic, Task: ev.Task, Upkeep: ev.Upkeep,
-		StopReason: ev.StopReason, Path: ev.Path, Digest: ev.Digest, Reason: string(ev.Reason),
+		StopReason: ev.StopReason, Path: ev.Path, Digest: ev.Digest, Reason: string(ev.Reason), Detail: ev.Detail,
 		InputTokens: ev.InputTokens, OutputTokens: ev.OutputTokens, TotalTokens: ev.TotalTokens, CostUSD: ev.CostUSD,
 	}
 }

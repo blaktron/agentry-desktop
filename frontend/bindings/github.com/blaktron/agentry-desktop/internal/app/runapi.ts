@@ -1229,6 +1229,16 @@ export function SetHostedSecret(reg: string, name: string, value: string, keep: 
 }
 
 /**
+ * SetOverseer chooses the saved model that is the Agentry harness's overseer,
+ * by id or name, or "off" for none, as `agentry harness overseer` does.
+ */
+export function SetOverseer(ref: string): $CancellablePromise<run$0.HarnessChoice> {
+    return $Call.ByName("github.com/blaktron/agentry-desktop/internal/app.RunAPI.SetOverseer", ref).then(($result: any) => {
+        return $$createType22($result)!;
+    });
+}
+
+/**
  * SetUnsafeMode turns Unsafe Mode on or off and returns Run defaults as
  * they now stand.
  * 
