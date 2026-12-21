@@ -974,6 +974,18 @@ const harnessAssistant = {
     { key: "fastmail", name: "Fastmail", enabled: false, servers: ["server:url-api-fastmail-com-mcp"], accounts: [], setUp: ["it needs your Fastmail token"] },
   ],
   fastmail: { token: false },
+  messengers: {
+    kinds: [
+      { kind: "telegram", title: "Telegram", account: "bot", fields: "token", added: true, note: "Telegram does not encrypt a bot's conversation end to end, so it can read this one.", steps: ["In Telegram, open @BotFather, send /newbot and choose a name and a username ending in \"bot\".", "BotFather answers with the bot's token. Paste it here."] },
+      { kind: "discord", title: "Discord", account: "bot", fields: "token", added: false, note: "Discord does not encrypt a bot's conversation end to end, so it can read this one.", steps: ["In Discord's developer portal, make an application and copy its bot's token.", "Paste the token here."] },
+      { kind: "slack", title: "Slack", account: "app", fields: "slack", added: true, note: "Slack does not encrypt a bot's conversation end to end, so it can read this one.", steps: ["Show the app manifest below, and create an app from it.", "Paste both tokens here."] },
+      { kind: "matrix", title: "Matrix", account: "account", fields: "matrix", added: false, note: "Matrix does not encrypt a bot's conversation end to end, so it can read this one.", steps: ["Make an account for the agent.", "Give its homeserver, user id and password."] },
+    ],
+    messengers: [
+      { kind: "telegram", title: "Telegram", account: "@sandra_helper_bot", entry: "messenger:telegram", on: true, paired: true, pairedAt: "2026-12-19T18:00:00Z", pairing: false, connection: "connected", state: "Connected", tone: "on", pairHint: "From your own Telegram account, send @sandra_helper_bot" },
+      { kind: "slack", title: "Slack", account: "Agentry (Sandra)", entry: "messenger:slack", on: true, paired: false, pairing: true, pairingUntil: "2099-01-01T00:00:00Z", state: "Waiting for the code", tone: "attention", pairHint: "In Slack, open Agentry (Sandra) under Apps, and in its Messages tab send" },
+    ],
+  },
   readsCalendars: true,
   calendarFeeds: [
     { name: "Family", host: "p42-caldav.icloud.com", service: "iCloud", on: true, set: "2026-10-26T18:40:00Z", entry: "calendar:Family" },
@@ -996,6 +1008,8 @@ const harnessAssistant = {
     { id: "fetch", kind: "tools", name: "Fetch", grantedBy: "built-in", state: "on", on: true, sited: true, sites: ["api.example.com"], line: "Fetches with the tools server's fetch tool from public addresses, over http or https on ports 80 and 443; every text response is read by AI Review with your own TypeSafe key before the agent sees it" },
     // ?bypass=locked is an organization that refuses the bypass.
     { id: "unreviewed", kind: "tools", name: "Without AI Review", grantedBy: "built-in", state: "off", on: false, reason: new URLSearchParams(window.location.search).get("bypass") === "locked" ? "Acme's managed settings lock how AI Review is done (review.source), so the web tools may not run without it" : "", line: "Passes every search result and page the web tools bring back, every page the browser shows, every response fetch brings back to the agent unread: AI Review reads none of them, and no TypeSafe key is needed. A page can tell the agent to act with what it can reach" },
+    { id: "messenger:telegram", kind: "messenger", name: "Telegram: @sandra_helper_bot", grantedBy: "you", state: "on", on: true, line: "Talks with you on Telegram through the bot @sandra_helper_bot, reaching api.telegram.org alone; Telegram can read the conversation" },
+    { id: "messenger:slack", kind: "messenger", name: "Slack: Agentry (Sandra)", grantedBy: "you", state: "on", on: true, line: "Talks with you on Slack through an app of yours, reaching slack.com alone; Slack can read the conversation" },
     { id: "server:wikipedia", kind: "server", name: "Wikipedia", grantedBy: "built-in", state: "on", on: true, iconKey: "encyclopedia", line: "Wikipedia's articles, from en.wikipedia.org" },
     { id: "server:gog", kind: "server", name: "Google Workspace (gog)", grantedBy: "built-in", state: "on", on: true, iconKey: "mail", setUpGoogle: true, line: "Uses Google Workspace (gog), reaching Google's own hosts alone, read only unless you allow changes" },
     { id: "server:gog:writes", kind: "server-switch", name: "Google Workspace: allow changes", grantedBy: "built-in", state: "off", on: false, iconKey: "mail", setUpGoogle: true, line: "Lets Google Workspace (gog) change what your Google account holds, while it is on" },
@@ -1188,6 +1202,11 @@ g.go = { app: {
     SetMicrosoftSignoff: async () => harnessAssistant,
     MicrosoftSignIn: async () => harnessAssistant,
     CancelMicrosoftSignIn: async () => {},
+    AddMessenger: async () => harnessAssistant,
+    PairMessenger: async () => ({ code: "K7QM 2XR9", until: "2099-01-01T00:00:00Z", hint: "From your own Telegram account, send @sandra_helper_bot" }),
+    TestMessenger: async () => "Sent a test message to your paired Telegram account.",
+    RemoveMessenger: async () => harnessAssistant,
+    MessengerManifest: async (name: string) => `display_information:\n  name: ${name}\nsettings:\n  socket_mode_enabled: true`,
     SetFastmailToken: async () => harnessAssistant,
     RemoveFastmailToken: async () => harnessAssistant,
     AddCalendarFeed: async () => harnessAssistant,
