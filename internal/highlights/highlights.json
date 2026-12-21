@@ -1,6 +1,12 @@
 {
   "versions": [
     {
+      "version": "0.7.57",
+      "highlights": [
+        "A persistent agent's Configuration has a Messengers card: add Telegram, Discord, Slack or Matrix and pair with a code."
+      ]
+    },
+    {
       "version": "0.7.56",
       "highlights": [
         "The Assistant and Agentry Helper can change one of your settings when you ask, once you confirm.",
