@@ -20,7 +20,7 @@ import type * as run from "../../bindings/github.com/blaktron/agentry-desktop/in
 import { EventsOn } from "../host";
 import type * as app from "../../bindings/github.com/blaktron/agentry-desktop/internal/app/models";
 import type * as build from "../../bindings/github.com/blaktron/agentry-desktop/internal/build/models";
-import { addFormOf, calendarFeedLine, desktopAppID, calendarFeedOf, calendarNameOK, cardIcon, cardMenu, cardState, cardSwitches, configGrids, signInOffer, nextTurnWords, disabledProviders, ENTRA_ID, fastmailWords, microsoftAdminWords, microsoftCanSignIn, googleScopeWords, microsoftScopeWords, microsoftWords, MICROSOFT_TENANTS, providerWords, googleWords, grantedWords, secretValueOK, setUpForm, SECRET_NAME, type AddForm, type AddKind, type GridKey, type RemoveAction, type SetUp } from "../configCards";
+import { addFormOf, bypassRefusal, isBypass, siteChange, siteListWords, sitesOf, calendarFeedLine, desktopAppID, calendarFeedOf, calendarNameOK, cardIcon, cardMenu, cardState, cardSwitches, configGrids, signInOffer, nextTurnWords, disabledProviders, ENTRA_ID, fastmailWords, microsoftAdminWords, microsoftCanSignIn, googleScopeWords, microsoftScopeWords, microsoftWords, MICROSOFT_TENANTS, providerWords, googleWords, grantedWords, secretValueOK, setUpForm, SECRET_NAME, type AddForm, type AddKind, type GridKey, type RemoveAction, type SetUp } from "../configCards";
 import { AddGlyph, ConfigIcon } from "../configGlyphs";
 import { MeetingNotesCard } from "./MeetingNotesCard";
 import { ConsentWait, OwnClientForm, consentEvents } from "./ConnectTools";
@@ -178,7 +178,7 @@ function ToggleCard({ agent, entry: e, busy, act, onSetUp }: {
         <ConfigIcon icon={cardIcon(e)} />
         <span className="config-card-text">
           <span className="config-card-name">{e.name}</span>
-          <span className="config-card-line">{line}</span>
+          {!isBypass(e) && <span className="config-card-line">{line}</span>}
           <span className="config-card-state">{state.words}</span>
           {desktopAppID(e) && <DesktopAppLine id={desktopAppID(e)!} />}
         </span>
@@ -192,6 +192,9 @@ function ToggleCard({ agent, entry: e, busy, act, onSetUp }: {
           <Button variant="ghost" className="small" disabled={busy} onClick={() => void retry()}>Retry</Button>
         </div>
       )}
+      {isBypass(e) && <Notice tone="warn">{e.line}</Notice>}
+      {bypassRefusal(e) && <p className="small" role="status">{bypassRefusal(e)}</p>}
+      {e.sited && <SiteList agent={agent} entry={e} busy={busy} act={act} />}
       {offer?.now && !serverSignIn && (
         <div className="config-card-failed">
           <span className="small" role="status">It needs your sign-in at the vendor.</span>
@@ -240,6 +243,43 @@ function ToggleCard({ agent, entry: e, busy, act, onSetUp }: {
         </div>
       )}
       {signingIn && feed && <SignInCalendarFeed agent={agent} feed={feed.name} again={!!feed.signedIn} busy={busy} act={act} onDone={() => setSigningIn(false)} />}
+    </div>
+  );
+}
+
+/** The hosts a browser or fetch is limited to, on its card: each with a
+ *  Remove (narrowing asks nothing), and a field to add more, which asks
+ *  the person in a native dialog before the list widens. */
+function SiteList({ agent, entry: e, busy, act }: { agent: app.PersistentAgentView; entry: app.PersistentRosterEntry; busy: boolean; act: Act }) {
+  const [text, setText] = useState("");
+  const sites = e.sites ?? [];
+  const change = (add: string[], remove: string[]) => {
+    const c = siteChange(e.id, add, remove);
+    return c ? act(() => PersistentAPI.Configure(agent.name, c as app.PersistentChange), add.length > 0 ? "Sites updated" : "Site removed") : Promise.resolve(false);
+  };
+  const add = async () => {
+    const hosts = sitesOf(text);
+    if (hosts.length === 0) return;
+    if (await change(hosts, [])) setText("");
+  };
+  return (
+    <div className="config-card-sites small">
+      <p>{siteListWords(e)}</p>
+      {sites.length > 0 && (
+        <ul className="config-card-site-list">
+          {sites.map((h) => (
+            <li key={h}>
+              <span className="mono">{h}</span>{" "}
+              <Button variant="ghost" className="small" disabled={busy} aria-label={`Remove ${h} from the ${e.name} sites`} onClick={() => void change([], [h])}>Remove</Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="row gap">
+        <Input value={text} onChange={(ev) => setText(ev.target.value)} placeholder="example.com or *.example.com" aria-label={`Add a host to the ${e.name} sites`} disabled={busy}
+          onKeyDown={(ev) => { if (ev.key === "Enter") { ev.preventDefault(); void add(); } }} />
+        <Button disabled={busy || sitesOf(text).length === 0} onClick={() => void add()}>Add</Button>
+      </div>
     </div>
   );
 }

@@ -5,6 +5,11 @@ import assert from "node:assert/strict";
 import type * as app from "../bindings/github.com/blaktron/agentry-desktop/internal/app/models";
 import {
   desktopAppID,
+  bypassRefusal,
+  isBypass,
+  siteChange,
+  sitesOf,
+  siteListWords,
   cardIcon,
   grantedWords,
   cardMenu,
@@ -398,4 +403,40 @@ test("a server that signs in by OAuth offers its sign-in on its card", async () 
     { server: "https://mcp.example/mcp", label: "Sign in", remove: false, now: false });
   assert.deepEqual(signInOffer(server({ signInServer: "https://mcp.example/mcp", signedIn: true })),
     { server: "https://mcp.example/mcp", label: "Sign in again", remove: true, now: false });
+});
+
+test("the web, browser, fetch and bypass cards draw the glyphs of what they are", () => {
+  assert.deepEqual(cardIcon(entry({ id: "web", kind: "tools", name: "Web search and pages" })), { kind: "glyph", key: "search" });
+  assert.deepEqual(cardIcon(entry({ id: "browser", kind: "tools", name: "Browser" })), { kind: "glyph", key: "browser" });
+  assert.deepEqual(cardIcon(entry({ id: "fetch", kind: "tools", name: "Fetch" })), { kind: "glyph", key: "globe" });
+  assert.deepEqual(cardIcon(entry({ id: "unreviewed", kind: "tools", name: "Without AI Review" })), { kind: "glyph", key: "scan" });
+  for (const id of ["web", "browser", "fetch", "unreviewed"]) assert.equal(gridOf(entry({ id, kind: "tools" })), "abilities");
+});
+
+test("an organization's refusal of Without AI Review is a reason on a switch that stays off", () => {
+  const refused = entry({ id: "unreviewed", kind: "tools", on: false, state: "off", reason: "Acme's managed settings lock how AI Review is done" });
+  assert.equal(bypassRefusal(refused), "Acme's managed settings lock how AI Review is done");
+  assert.equal(cardSwitches(refused), false);
+  // Without a reason it switches; on, a card is always switchable off.
+  assert.equal(cardSwitches(entry({ id: "unreviewed", kind: "tools", on: false, state: "off" })), true);
+  assert.equal(cardSwitches(entry({ id: "unreviewed", kind: "tools", on: true, state: "on", reason: "x" })), true);
+  assert.equal(bypassRefusal(entry({ id: "fetch", kind: "tools", on: false, reason: "x" })), "");
+  assert.equal(isBypass({ id: "unreviewed" }), true);
+  assert.equal(isBypass({ id: "web" }), false);
+});
+
+test("a site list changes the browser's or fetch's hosts and no other entry's", () => {
+  assert.deepEqual(siteChange("browser", ["a.example.com"], ["b.example.com"]), { addBrowserSites: ["a.example.com"], removeBrowserSites: ["b.example.com"] });
+  assert.deepEqual(siteChange("fetch", ["api.example.com"], []), { addFetchSites: ["api.example.com"], removeFetchSites: [] });
+  assert.equal(siteChange("web", ["x.example.com"], []), null);
+});
+
+test("hosts are read from commas, spaces and lines, lower-cased, without repeats", () => {
+  assert.deepEqual(sitesOf(" Docs.Example.com, *.example.org\napi.example.com docs.example.com "), ["docs.example.com", "*.example.org", "api.example.com"]);
+  assert.deepEqual(sitesOf("  ,  "), []);
+});
+
+test("a site list says what the entry reaches today", () => {
+  assert.equal(siteListWords({ id: "browser", sites: [] }), "The browser reaches any public address.");
+  assert.equal(siteListWords({ id: "fetch", sites: ["a.example.com", "*.b.example.com"] }), "The fetch reaches only: a.example.com, *.b.example.com.");
 });

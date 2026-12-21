@@ -30,9 +30,16 @@ import (
 // reaches one host.
 func persistentStub(t *testing.T) string {
 	t.Helper()
+	return persistentStubWith(t, "    clock: true\n")
+}
+
+// persistentStubWith is persistentStub for a release whose capabilities.persistent
+// block is persistentKeys, indented under it.
+func persistentStubWith(t *testing.T, persistentKeys string) string {
+	t.Helper()
 	files := map[string]string{
 		"agent.yaml": "schemaVersion: \"2\"\nname: helper\nnamespace: acme\nmodes: [persistent]\nversion: 1.0.0\nsummary: Keeps notes\nlicense: MIT\n" +
-			"persona:\n  name: Pip\ncapabilities:\n  persistent:\n    clock: true\n" +
+			"persona:\n  name: Pip\ncapabilities:\n  persistent:\n" + persistentKeys +
 			"dependencies:\n  agents:\n    - ref: acme/summarize\n      version: ^1.0.0\n      why: Summarises the PDFs you share\n" +
 			"publish:\n  include: [agent.yaml, AGENT.md, PERSONA.md, README.md, LICENSE]\n",
 		"AGENT.md":   "Keep notes on what the person shares.\n",
