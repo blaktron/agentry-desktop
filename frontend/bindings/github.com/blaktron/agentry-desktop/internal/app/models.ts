@@ -7339,7 +7339,7 @@ export class PersistentMessengerForm {
 }
 
 /**
- * PersistentMessengerKindView is a messenger the person can add: what it
+ * PersistentMessengerKindView is a messenger the person can add here: what it
  * asks for and how to make the account, in words.
  */
 export class PersistentMessengerKindView {
