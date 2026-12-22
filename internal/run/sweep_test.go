@@ -65,6 +65,33 @@ func TestSweepRemovesTheRunsLabelledObjectsInOrder(t *testing.T) {
 	}
 }
 
+// A Signal account's socket volume is labelled with the run that started it
+// and goes with that run's other volumes. What belongs to another run, which
+// may be live, and the volume that holds the linked device's keys, which
+// carries the agent's labels and no run's, stay.
+func TestSweepRemovesASignalRunsSocketVolumeAndNoOtherVolume(t *testing.T) {
+	isolateRunEnv(t)
+	fake := &dockerx.Fake{
+		Volumes: []dockerx.Labeled{
+			{Name: "agentry-ab12cd34-signal-run", Labels: map[string]string{"agentry.run": "ab12cd34"}},
+			{Name: "agentry-ef56ab78-signal-run", Labels: map[string]string{"agentry.run": "ef56ab78"}},
+			{Name: "agentry-signal-keys", Labels: map[string]string{"agentry.persistent": "helper", "agentry.persistent.home": "h1"}},
+		},
+	}
+	withFakeDocker(t, fake)
+
+	if err := Sweep(context.Background(), "ab12cd34"); err != nil {
+		t.Fatal(err)
+	}
+	var left []string
+	for _, v := range fake.Volumes {
+		left = append(left, v.Name)
+	}
+	if strings.Join(left, " ") != "agentry-ef56ab78-signal-run agentry-signal-keys" {
+		t.Fatalf("volumes left: %v; want the other run's socket volume and the account's keys", left)
+	}
+}
+
 // unlistedNetworks is a daemon that answers everything but a list of
 // networks.
 type unlistedNetworks struct{ *dockerx.Fake }
@@ -178,7 +205,12 @@ func TestSweepNamesEveryNetworkTheEngineMakes(t *testing.T) {
 	// "-desktop" the desktop link's relay's, labelled and removed the same way.
 	// "-oneshot-net" is an image server's one-shot's network, and "-msg" and
 	// "-msgout" the messenger relay's network and its leg out, all named above.
-	want := []string{"-applink", "-browser", "-desktop", "-dlv", "-docker", "-egress", "-msg", "-msgout", "-net", "-oneshot-net", "-relays", "-relays-out", "-render", "-session", "-src-", "-web"}
+	// "-signal-run" is a volume, not a network: the short-lived volume that
+	// carries signal-cli's socket to the messenger role, labelled with the run
+	// and removed with the session's by label. The linked device's keys live in
+	// a different volume, labelled with the agent and not with any run, which
+	// no sweep of a run touches.
+	want := []string{"-applink", "-browser", "-desktop", "-dlv", "-docker", "-egress", "-msg", "-msgout", "-net", "-oneshot-net", "-relays", "-relays-out", "-render", "-session", "-signal-run", "-src-", "-web"}
 	if strings.Join(got, " ") != strings.Join(want, " ") {
 		t.Fatalf("the engine names %v from a run id, and the sweep knows %v: revisit runNetworks (internal/run/sweep.go) before taking this agentry-cli", got, want)
 	}
@@ -190,8 +222,11 @@ func TestSweepNamesEveryNetworkTheEngineMakes(t *testing.T) {
 	// the browser's own; the page renderer's; a delivery's; an image
 	// server's one-shot's; the messenger relay's network and its leg out; and the
 	// persistent agent's browser server's, named as the browser's own and labelled
-	// with the run.
-	if creates != 13 {
-		t.Fatalf("the engine makes a network in %d places, and the sweep knows 13: revisit runNetworks before taking this agentry-cli", creates)
+	// with the run; and a one-off signal-cli command's (linking a device, listing
+	// accounts), named as the messenger relay's "-msg" under an id of its own that
+	// no run record holds, labelled with its owner, removed by the command when it
+	// ends and, if the process dies first, by engine.SweepAbandoned.
+	if creates != 14 {
+		t.Fatalf("the engine makes a network in %d places, and the sweep knows 14: revisit runNetworks before taking this agentry-cli", creates)
 	}
 }

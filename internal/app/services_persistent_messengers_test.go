@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -13,7 +14,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/blaktron/agentry-cli/pkg/runner/dockerx"
+	"github.com/blaktron/agentry-cli/pkg/runner/engine"
 	"github.com/blaktron/agentry-cli/pkg/runner/persistent"
+	"github.com/blaktron/agentry-cli/runnerimage/messenger"
 )
 
 const (
@@ -95,6 +99,9 @@ func TestTheMessengersCardAddsAKeptCredential(t *testing.T) {
 		t.Fatalf("a new Assistant's card: %+v", v.Messengers)
 	}
 	for _, k := range v.Messengers.Kinds {
+		if k.Kind == "signal" {
+			t.Errorf("the card offers Signal, which it cannot set up: %+v", k)
+		}
 		if len(k.Steps) == 0 || k.Note == "" || k.Fields == "" {
 			t.Errorf("kind %s has no words: %+v", k.Kind, k)
 		}
@@ -112,8 +119,17 @@ func TestTheMessengersCardAddsAKeptCredential(t *testing.T) {
 	if _, err := rig.p.AddMessenger("assistant", PersistentMessengerForm{Kind: "telegram", Token: "not a token"}); err == nil {
 		t.Fatal("a malformed token was taken")
 	}
-	if _, err := rig.p.AddMessenger("assistant", PersistentMessengerForm{Kind: "signal", Token: botToken}); err == nil {
+	if _, err := rig.p.AddMessenger("assistant", PersistentMessengerForm{Kind: "whatsapp", Token: botToken}); err == nil {
 		t.Fatal("a kind the build does not know was taken")
+	}
+	// Signal is made by linking a device, which the card cannot do: it says
+	// where to, and keeps nothing.
+	_, err = rig.p.AddMessenger("assistant", PersistentMessengerForm{Kind: "signal", Token: botToken})
+	if err == nil || !strings.Contains(err.Error(), "--link") {
+		t.Fatalf("Signal was added from a token, or refused without saying how: %v", err)
+	}
+	if _, err := keys.Get(persistent.MessengerKeychainAccount("assistant", "signal")); err == nil {
+		t.Fatal("a refused Signal add kept a credential")
 	}
 
 	// The agreement is refused.
@@ -340,5 +356,159 @@ func TestTheSlackManifestAndFormsCarryNothingSecret(t *testing.T) {
 	}
 	if _, err := rig.p.AddMessenger("assistant", PersistentMessengerForm{Kind: "matrix", Homeserver: "http://matrix.example.org", Token: "syt_" + strings.Repeat("a", 30)}); err == nil {
 		t.Fatal("a homeserver without TLS was taken")
+	}
+}
+
+// linkedSignal gives agent a Signal messenger as the CLI's link leaves it: the
+// account in the config, and the account with its store's id in the keychain.
+func linkedSignal(t *testing.T, rig *persistentRig, keys *memSecrets, agent, store string) {
+	t.Helper()
+	a, err := rig.p.agent(agent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cred, err := messenger.SignalCredential("+15551230000", store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := keys.Set(persistent.MessengerKeychainAccount(agent, "signal"), cred); err != nil {
+		t.Fatal(err)
+	}
+	m := persistent.MessengerAccount{Kind: "signal", Account: "+15551230000", Name: "+15551230000", Set: time.Now().UTC()}
+	if err := rig.p.configure(a, persistent.Change{SetMessenger: &m}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestASignalDeviceLinkedWithTheCLIShowsInTheCard: the card does not offer
+// Signal, but an agent whose account was linked with the CLI is shown as any
+// messenger is: its state, the agreement when it is switched on again, the
+// pairing with Signal's own words. Its test message is not sent, since the
+// device's store is the agent's alone.
+func TestASignalDeviceLinkedWithTheCLIShowsInTheCard(t *testing.T) {
+	rig, _, keys := newMessengerRig(t)
+	rig.p.docker = &dockerx.Fake{}
+	linkedSignal(t, rig, keys, "assistant", strings.Repeat("ab", 16))
+
+	v, err := rig.p.Get("assistant")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := messengerOf(v, "signal")
+	if m == nil || m.Account != "+15551230000" || !m.On || m.Paired || m.Tone != "attention" || m.State != "Not paired: nobody can reach the agent yet" {
+		t.Fatalf("the linked device: %+v", m)
+	}
+	if !strings.Contains(m.PairHint, "Signal account") || !strings.Contains(m.PairHint, "must not be the one") {
+		t.Fatalf("its pairing words: %q", m.PairHint)
+	}
+	for _, k := range v.Messengers.Kinds {
+		if k.Kind == "signal" {
+			t.Fatalf("the card offers Signal: %+v", k)
+		}
+	}
+	if b, _ := json.Marshal(v); strings.Contains(string(b), strings.Repeat("ab", 16)) {
+		t.Fatal("the view carries the store's id")
+	}
+
+	pair, err := rig.p.PairMessenger("assistant", "signal")
+	if err != nil || pair.Code == "" || !strings.Contains(pair.Hint, "Signal") {
+		t.Fatalf("the pairing: %+v, %v", pair, err)
+	}
+	if v, _ = rig.p.Get("assistant"); messengerOf(v, "signal").State != "Waiting for the code" {
+		t.Fatalf("while pairing: %+v", messengerOf(v, "signal"))
+	}
+	words, err := rig.p.TestMessenger("assistant", "signal")
+	if err != nil || !strings.Contains(words, "No test message is sent") {
+		t.Fatalf("the test: %q, %v", words, err)
+	}
+
+	// Off, then on again.
+	if v, err = rig.p.Configure("assistant", PersistentChange{Switch: &PersistentSwitch{ID: "messenger:signal", On: false}}); err != nil {
+		t.Fatal(err)
+	}
+	if m = messengerOf(v, "signal"); m.On || m.State != "Off" {
+		t.Fatalf("switched off: %+v", m)
+	}
+	if v, err = rig.p.Configure("assistant", PersistentChange{Switch: &PersistentSwitch{ID: "messenger:signal", On: true}}); err != nil || !messengerOf(v, "signal").On {
+		t.Fatalf("switched on: %+v, %v", messengerOf(v, "signal"), err)
+	}
+}
+
+// A Signal device is given to an agent only with the person's agreement: a
+// refused one leaves the agent without it.
+func TestASignalDeviceNeedsTheAgreement(t *testing.T) {
+	rig, _, _ := newMessengerRig(t)
+	a, err := rig.p.agent("assistant")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rig.answer = false
+	m := persistent.MessengerAccount{Kind: "signal", Account: "+15551230000", Name: "+15551230000", Set: time.Now().UTC()}
+	if err := rig.p.configure(a, persistent.Change{SetMessenger: &m}); err == nil {
+		t.Fatal("a Signal device was given without the agreement")
+	}
+	if v, _ := rig.p.Get("assistant"); messengerOf(v, "signal") != nil {
+		t.Fatal("a refused agreement left the messenger on the card")
+	}
+}
+
+// TestRemovingASignalDeviceDeletesItsKeys: removing the messenger takes the
+// entry and the keychain's credential away, as for any, and also deletes the
+// agent's linked-device stores from the container engine, as the CLI does.
+// Another agent's store and the agent's other volumes stay.
+func TestRemovingASignalDeviceDeletesItsKeys(t *testing.T) {
+	rig, _, keys := newMessengerRig(t)
+	home := rig.home
+	store := strings.Repeat("cd", 16)
+	mine := persistent.SignalVolumeIn(home, "assistant", store)
+	older := persistent.SignalVolumeIn(home, "assistant", strings.Repeat("ef", 16))
+	theirs := persistent.SignalVolumeIn(home, "coder", store)
+	labels := func(agent string) map[string]string {
+		return engine.PersistentVolumeLabels(agent, persistent.HomeID(home))
+	}
+	fake := &dockerx.Fake{Volumes: []dockerx.Labeled{
+		{Name: mine, Labels: labels("assistant")},
+		{Name: older, Labels: labels("assistant")},
+		{Name: theirs, Labels: labels("coder")},
+		{Name: "agentry-persistent-assistant-data", Labels: labels("assistant")},
+	}}
+	rig.p.docker = fake
+	linkedSignal(t, rig, keys, "assistant", store)
+
+	v, err := rig.p.RemoveMessenger("assistant", "signal")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if messengerOf(v, "signal") != nil {
+		t.Fatalf("still on the card: %+v", v.Messengers)
+	}
+	if _, err := keys.Get(persistent.MessengerKeychainAccount("assistant", "signal")); err == nil {
+		t.Fatal("the credential is still in the keychain")
+	}
+	var left []string
+	for _, vol := range fake.Volumes {
+		left = append(left, vol.Name)
+	}
+	if strings.Join(left, " ") != theirs+" agentry-persistent-assistant-data" {
+		t.Fatalf("volumes left: %v", left)
+	}
+}
+
+// TestRemovingASignalDeviceSaysWhenItsKeysRemain: with no container engine to
+// reach the account is still removed, and the error says the keys are left.
+func TestRemovingASignalDeviceSaysWhenItsKeysRemain(t *testing.T) {
+	rig, _, keys := newMessengerRig(t)
+	rig.p.docker = &dockerx.Fake{AvailableErr: errors.New("no engine")}
+	linkedSignal(t, rig, keys, "assistant", strings.Repeat("ab", 16))
+
+	_, err := rig.p.RemoveMessenger("assistant", "signal")
+	if err == nil || !strings.Contains(err.Error(), "keys are still on the container engine") {
+		t.Fatalf("the error: %v", err)
+	}
+	if _, err := keys.Get(persistent.MessengerKeychainAccount("assistant", "signal")); err == nil {
+		t.Fatal("the credential is still in the keychain")
+	}
+	if v, _ := rig.p.Get("assistant"); messengerOf(v, "signal") != nil {
+		t.Fatal("the messenger is still on the card")
 	}
 }

@@ -77,10 +77,10 @@ github.com/aws/smithy-go v1.28.13 h1:cBdveQH7NJe99gJKArwOKc11/57r17Gjq374TgDs6LY
 github.com/aws/smithy-go v1.28.13/go.mod h1:YE2RhdIuDbA5E5bTdciG9KrW3+TiEONeUWCqxX9i1Fc=
 github.com/aymanbagabas/go-osc52/v2 v2.0.1 h1:HwpRHbFMcZLEVr42D4p7XBqjyuxQH5SMiErDT4WkJ2k=
 github.com/aymanbagabas/go-osc52/v2 v2.0.1/go.mod h1:uYgXzlJ7ZpABp8OJ+exZzJJhRNQ2ASbcXHWsFqH8hp8=
-github.com/blaktron/agentry v0.7.20 h1:VbtwdRs/6EAVDzk9Zft7+97R2d4qyeKPf50gWRy3jfY=
-github.com/blaktron/agentry v0.7.20/go.mod h1:OU8PyD8zPZIwmrZJNxME8FESHNW9kt+HEdS//sKZFng=
-github.com/blaktron/agentry-cli v0.7.73 h1:3VhNtp1BR7hCBggWQG7ekv8uzfZeIQ6rHiRrn28cREA=
-github.com/blaktron/agentry-cli v0.7.73/go.mod h1:XpmV4Qa7Z+SiTVo1guHd4Dm9zB81UrIFMTRZjctet9g=
+github.com/blaktron/agentry v0.7.21 h1:mOFR4/iKlKTfi/lJVUE4mENk6wxk2eyjgqSGtUpAk0Q=
+github.com/blaktron/agentry v0.7.21/go.mod h1:OU8PyD8zPZIwmrZJNxME8FESHNW9kt+HEdS//sKZFng=
+github.com/blaktron/agentry-cli v0.7.75 h1:Gq0WcIdvIfv6XtVz9rZV5cE4q4hc6iW6Em1K/ABkF1g=
+github.com/blaktron/agentry-cli v0.7.75/go.mod h1:yTHUn/eTGShZJ0c1UnKHTInXogiK8glpxUi0+CBo1HA=
 github.com/bmatcuk/doublestar v1.1.1/go.mod h1:UD6OnuiIn0yFxxA2le/rnRU1G4RaI4UvFv1sNto9p6w=
 github.com/cenkalti/backoff/v4 v4.3.0 h1:MyRJ/UdXutAwSAT+s3wNd7MfTIcy71VQueUuFK343L8=
 github.com/cenkalti/backoff/v4 v4.3.0/go.mod h1:Y3VNntkOUPxTVeUxJ/G5vcM//AlwfmyYozVcomhLiZE=
