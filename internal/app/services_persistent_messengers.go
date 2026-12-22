@@ -55,7 +55,7 @@ type PersistentMessengerView struct {
 	PairHint string `json:"pairHint"`
 }
 
-// PersistentMessengerKindView is a messenger the person can add here: what it
+// PersistentMessengerKindView is a messenger the person can add: what it
 // asks for and how to make the account, in words.
 type PersistentMessengerKindView struct {
 	Kind  string `json:"kind"`
@@ -63,8 +63,9 @@ type PersistentMessengerKindView struct {
 	// Account names what the agent uses there: bot, app or account.
 	Account string `json:"account"`
 	// Fields is what the form asks: "token", "slack" (the app-level and the
-	// bot's tokens) or "matrix" (a homeserver, then a password and user or
-	// an access token).
+	// bot's tokens), "matrix" (a homeserver, then a password and user or
+	// an access token) or "link" (no credential: a device is linked by
+	// scanning a code).
 	Fields string `json:"fields"`
 	// Steps make the account, in order.
 	Steps []string `json:"steps"`
@@ -123,6 +124,11 @@ var messengerSteps = map[string][]string{
 		"Copy the bot's token (xoxb-, under OAuth & Permissions) and make an app-level token with connections:write (xapp-, under Basic Information).",
 		"Paste both here.",
 	},
+	messenger.KindSignal: {
+		"Make a Signal account for the agent, on a spare number, and keep a phone signed in to it. Use an account of its own, not yours: a linked device does not read a chat with yourself.",
+		"Choose Link a device. Agentry shows a code and waits for the phone for five minutes.",
+		"On the phone signed in to the agent's account, open Signal, then Settings, Linked devices, Link new device, and scan the code. Or open the link under it on that phone.",
+	},
 	messenger.KindMatrix: {
 		"Make an account for the agent, on your homeserver or another.",
 		"Give its homeserver's address and the account's user id and password: Agentry signs in once and keeps the session's access token, never the password. Or paste an access token instead.",
@@ -132,6 +138,9 @@ var messengerSteps = map[string][]string{
 
 // messengerNote is what the service can read of the conversation.
 func messengerNote(k messenger.Kind) string {
+	if k.Sidecar {
+		return k.Title + " encrypts the conversation end to end. It runs in a container of its own and needs a container engine on an amd64 computer."
+	}
 	if k.EndToEnd {
 		return k.Title + " encrypts the conversation end to end."
 	}
@@ -140,6 +149,9 @@ func messengerNote(k messenger.Kind) string {
 
 // messengerFields is what a kind's add form asks.
 func messengerFields(k messenger.Kind) string {
+	if k.Sidecar {
+		return "link"
+	}
 	switch k.Name {
 	case messenger.KindSlack:
 		return "slack"
@@ -186,12 +198,6 @@ func (p *PersistentAPI) messengersView(a persistent.Agent, cfg persistent.Config
 	v := &PersistentMessengersView{Kinds: []PersistentMessengerKindView{}, Messenger: []PersistentMessengerView{}}
 	for _, name := range messenger.Names() {
 		k, _ := messenger.Lookup(name)
-		if k.Sidecar {
-			// An account kept by a container beside the agent is made by
-			// linking a device, which this card cannot do: the agents that
-			// have one still show, below, and can be paired and removed.
-			continue
-		}
 		_, added := persistent.MessengerOf(cfg, name)
 		v.Kinds = append(v.Kinds, PersistentMessengerKindView{Kind: name, Title: k.Title, Account: k.Account, Fields: messengerFields(k), Steps: messengerSteps[name], Note: messengerNote(k), Added: added})
 	}
@@ -310,7 +316,7 @@ func (p *PersistentAPI) AddMessenger(name string, f PersistentMessengerForm) (*P
 		return nil, err
 	}
 	if k.Sidecar {
-		return nil, fmt.Errorf("%s is set up by linking a device to your %s account, which this card cannot do yet: run agentry agent messenger add %s %s --link in a terminal", k.Title, k.Title, a.Name, k.Name)
+		return nil, fmt.Errorf("%s takes no credential: link a device to the agent's %s account instead", k.Title, k.Title)
 	}
 	home, err := p.home()
 	if err != nil {
@@ -487,16 +493,17 @@ func (p *PersistentAPI) RemoveMessenger(name, kind string) (*PersistentAgentView
 		if err != nil {
 			return nil, err
 		}
-		if err := p.removeSignalStores(home, a.Name); err != nil {
+		if err := p.removeOtherSignalStores(home, a.Name, ""); err != nil {
 			return nil, fmt.Errorf("%s was removed from the agent, but the device's keys are still on the container engine (%w): remove the agent's volumes named %s* there", k.Title, err, persistent.SignalVolumePrefix(home, a.Name))
 		}
 	}
 	return p.Get(name)
 }
 
-// removeSignalStores removes the agent's Signal stores, trying for a few
-// seconds: the container that held one ends as the agent lets go of it.
-func (p *PersistentAPI) removeSignalStores(home, agent string) error {
+// removeOtherSignalStores removes the agent's Signal stores but keep's ("" keeps
+// none), trying for a few seconds: the container that held one ends as the
+// agent lets go of it.
+func (p *PersistentAPI) removeOtherSignalStores(home, agent, keep string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	d := p.dockerClient()
@@ -505,7 +512,7 @@ func (p *PersistentAPI) removeSignalStores(home, agent string) error {
 	}
 	var err error
 	for range 15 {
-		if err = persistent.RemoveSignalVolumes(ctx, d, home, agent, ""); err == nil {
+		if err = persistent.RemoveSignalVolumes(ctx, d, home, agent, keep); err == nil {
 			return nil
 		}
 		select {

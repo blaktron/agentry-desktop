@@ -102,6 +102,8 @@ type PersistentAPI struct {
 	// start starts a supervisor; nil is persistent.Start. A test puts its
 	// own here.
 	start func(ctx context.Context, opts persistent.Options) (agentSupervisor, error)
+	// signal is the Signal link under way, if any.
+	signal signalLinks
 	// docker is the engine client a reset removes the volumes through; nil
 	// is the docker CLI.
 	docker dockerx.Client

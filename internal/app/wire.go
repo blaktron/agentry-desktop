@@ -183,6 +183,10 @@ func (s *Services) BeforeClose(ctx context.Context) (prevent bool) {
 	if s.bg.approved.Load() {
 		return false
 	}
+	// A Signal link's code is for the window that shows it: it ends, and
+	// what it made is taken away, as the window closes, whether the app then
+	// runs on in the background or not.
+	s.persistent.CancelSignalLink()
 	if s.closeToBackground(ctx) {
 		return true
 	}
@@ -217,6 +221,7 @@ func (s *Services) Shutdown(ctx context.Context) {
 var shutdownWork = (*Services).shutdown
 
 func (s *Services) shutdown(ctx context.Context) {
+	s.persistent.endSignalLink()
 	var wg sync.WaitGroup
 	wg.Add(1)
 	go func() {

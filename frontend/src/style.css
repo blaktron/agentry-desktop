@@ -2215,3 +2215,9 @@ details.advanced[open] > summary { margin-bottom: 6px; }
   /* A path, an image reference or a digest breaks where it must. */
   .content .mono { overflow-wrap: anywhere; }
 }
+
+/* Linking Signal: the code is black on white in both themes, since a camera
+   reads it so, with its own quiet border inside the drawing. */
+.signal-link-code { display: grid; gap: 8px; justify-items: start; grid-column: 1 / -1; }
+.signal-link-code textarea { width: 100%; max-width: 560px; }
+.signal-code { display: block; background: #fff; border: 1px solid var(--color-border); border-radius: 6px; max-width: 100%; height: auto; }

@@ -4,6 +4,7 @@
 // the service or the runner wrote, drawn as text.
 import type * as app from "../bindings/github.com/blaktron/agentry-desktop/internal/app/models";
 import { secretValueOK } from "./configCards.ts";
+import { SIGNAL_REMOVE_WORDS } from "./signalLink.ts";
 
 /** The form the Add panel holds, by what the kind asks for. */
 export type MessengerDraft = {
@@ -66,13 +67,16 @@ export function codeWords(until: string, now: number): string | null {
 }
 
 /** The messengers the Add panel offers: every kind, with one the agent
- *  has already marked, since adding it sets its credential again. */
-export function addTitle(k: Pick<app.PersistentMessengerKindView, "title" | "added">): string {
+ *  has already marked, since adding it sets its credential again (a linked
+ *  device is linked again). */
+export function addTitle(k: Pick<app.PersistentMessengerKindView, "title" | "added" | "fields">): string {
+  if (k.fields === "link") return k.added ? `${k.title}: link a device again` : k.title;
   return k.added ? `${k.title}: set its credential again` : k.title;
 }
 
 /** What a messenger's remove says it keeps: the account on the service. */
-export function removeWords(m: Pick<app.PersistentMessengerView, "title">, account: string): string {
+export function removeWords(m: Pick<app.PersistentMessengerView, "title" | "kind">, account: string): string {
+  if (m.kind === "signal") return SIGNAL_REMOVE_WORDS;
   return `This removes ${m.title} from the agent and its credential from your system keychain. The ${account} itself is still yours on ${m.title}: delete it there if you no longer want it.`;
 }
 
