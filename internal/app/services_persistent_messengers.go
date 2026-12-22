@@ -55,7 +55,7 @@ type PersistentMessengerView struct {
 	PairHint string `json:"pairHint"`
 }
 
-// PersistentMessengerKindView is a messenger the person can add: what it
+// PersistentMessengerKindView is a messenger the person can add here: what it
 // asks for and how to make the account, in words.
 type PersistentMessengerKindView struct {
 	Kind  string `json:"kind"`
@@ -158,6 +158,8 @@ func messengerPairHint(k messenger.Kind, name string) string {
 		return "In Slack, open " + name + " under Apps, and in its Messages tab send"
 	case messenger.KindMatrix:
 		return "From your own Matrix account, start a direct chat with " + name + ", with encryption off, and send"
+	case messenger.KindSignal:
+		return "From your own Signal account, which must not be the one " + name + " is linked to (Signal has no chat with oneself that a linked device reads: use a number of its own for the agent), open a chat with " + name + " and send"
 	}
 	return "From your own " + k.Title + " account, send " + name
 }
@@ -184,6 +186,12 @@ func (p *PersistentAPI) messengersView(a persistent.Agent, cfg persistent.Config
 	v := &PersistentMessengersView{Kinds: []PersistentMessengerKindView{}, Messenger: []PersistentMessengerView{}}
 	for _, name := range messenger.Names() {
 		k, _ := messenger.Lookup(name)
+		if k.Sidecar {
+			// An account kept by a container beside the agent is made by
+			// linking a device, which this card cannot do: the agents that
+			// have one still show, below, and can be paired and removed.
+			continue
+		}
 		_, added := persistent.MessengerOf(cfg, name)
 		v.Kinds = append(v.Kinds, PersistentMessengerKindView{Kind: name, Title: k.Title, Account: k.Account, Fields: messengerFields(k), Steps: messengerSteps[name], Note: messengerNote(k), Added: added})
 	}
@@ -301,6 +309,9 @@ func (p *PersistentAPI) AddMessenger(name string, f PersistentMessengerForm) (*P
 	if err != nil {
 		return nil, err
 	}
+	if k.Sidecar {
+		return nil, fmt.Errorf("%s is set up by linking a device to your %s account, which this card cannot do yet: run agentry agent messenger add %s %s --link in a terminal", k.Title, k.Title, a.Name, k.Name)
+	}
 	home, err := p.home()
 	if err != nil {
 		return nil, err
@@ -417,6 +428,11 @@ func (p *PersistentAPI) TestMessenger(name, kind string) (string, error) {
 	if !ok {
 		return "", fmt.Errorf("the %s has no %s messenger", a.Title, k.Title)
 	}
+	if k.Sidecar {
+		// The linked device's store is open to one process, which is the
+		// agent's: nothing else sends from it.
+		return "No test message is sent: " + k.Title + "'s linked device is open to the agent alone. Start the agent and message it.", nil
+	}
 	token, err := p.secretStore().Get(persistent.MessengerKeychainAccount(a.Name, k.Name))
 	if err != nil {
 		return "", fmt.Errorf("the %s credential is not in %s (%v): add it again", k.Title, persistent.KeptIn, err)
@@ -464,7 +480,41 @@ func (p *PersistentAPI) RemoveMessenger(name, kind string) (*PersistentAgentView
 	if err := p.secretStore().Delete(persistent.MessengerKeychainAccount(a.Name, k.Name)); err != nil {
 		return nil, err
 	}
+	if k.Sidecar {
+		// The linked device's keys are on a volume of the container engine;
+		// removing the account removes them, as the CLI's remove does.
+		home, err := p.home()
+		if err != nil {
+			return nil, err
+		}
+		if err := p.removeSignalStores(home, a.Name); err != nil {
+			return nil, fmt.Errorf("%s was removed from the agent, but the device's keys are still on the container engine (%w): remove the agent's volumes named %s* there", k.Title, err, persistent.SignalVolumePrefix(home, a.Name))
+		}
+	}
 	return p.Get(name)
+}
+
+// removeSignalStores removes the agent's Signal stores, trying for a few
+// seconds: the container that held one ends as the agent lets go of it.
+func (p *PersistentAPI) removeSignalStores(home, agent string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	d := p.dockerClient()
+	if err := d.Available(ctx); err != nil {
+		return fmt.Errorf("the container engine is not reachable: %v", err)
+	}
+	var err error
+	for range 15 {
+		if err = persistent.RemoveSignalVolumes(ctx, d, home, agent, ""); err == nil {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(time.Second):
+		}
+	}
+	return err
 }
 
 // MessengerManifest is the Slack app manifest a messenger's app is made
