@@ -145,6 +145,14 @@ export function CancelMicrosoftSignIn(name: string): $CancellablePromise<void> {
 }
 
 /**
+ * CancelSignalLink ends the link under way, if there is one, and says
+ * whether there was. What it made on the container engine goes with it.
+ */
+export function CancelSignalLink(): $CancellablePromise<boolean> {
+    return $Call.ByName("github.com/blaktron/agentry-desktop/internal/app.PersistentAPI.CancelSignalLink");
+}
+
+/**
  * ChangeTask pauses, resumes or removes one of the agent's tasks (op is
  * pause, resume or remove) and answers the tasks as they now are. Adding a
  * task is asked of the agent in conversation, never done here.
@@ -257,13 +265,28 @@ export function Interrupt(name: string): $CancellablePromise<void> {
 }
 
 /**
+ * LinkSignal links a device to the Signal account of the agent's own, as the
+ * CLI does, and gives the agent its account. It sends the window the code
+ * (event persistent:signal-link) and blocks until the phone approves, five
+ * minutes pass or CancelSignalLink ends it. A refusal, such as an engine that
+ * is not amd64 or is not running, is an error before anything is started.
+ * What the link made on the container engine is removed whatever the outcome;
+ * the device's keys stay only for a device that was linked.
+ */
+export function LinkSignal(name: string, deviceName: string): $CancellablePromise<$models.SignalLinkResult> {
+    return $Call.ByName("github.com/blaktron/agentry-desktop/internal/app.PersistentAPI.LinkSignal", name, deviceName).then(($result: any) => {
+        return $$createType8($result)!;
+    });
+}
+
+/**
  * List is every agent the app offers, as it stands. A Helper left enabled
  * beside the Assistant (by the CLI, or before the Assistant superseded it)
  * is disabled first, unless it is running.
  */
 export function List(): $CancellablePromise<$models.PersistentAgentView[]> {
     return $Call.ByName("github.com/blaktron/agentry-desktop/internal/app.PersistentAPI.List").then(($result: any) => {
-        return $$createType7($result);
+        return $$createType9($result);
     });
 }
 
@@ -323,7 +346,7 @@ export function PageView(): $CancellablePromise<string> {
  */
 export function PairMessenger(name: string, kind: string): $CancellablePromise<$models.PersistentPairingView> {
     return $Call.ByName("github.com/blaktron/agentry-desktop/internal/app.PersistentAPI.PairMessenger", name, kind).then(($result: any) => {
-        return $$createType9($result)!;
+        return $$createType11($result)!;
     });
 }
 
@@ -441,7 +464,7 @@ export function ResetPart(name: string, kind: string): $CancellablePromise<$mode
  */
 export function SearchServers(q: string): $CancellablePromise<$models.ServerListView> {
     return $Call.ByName("github.com/blaktron/agentry-desktop/internal/app.PersistentAPI.SearchServers", q).then(($result: any) => {
-        return $$createType11($result)!;
+        return $$createType13($result)!;
     });
 }
 
@@ -635,7 +658,7 @@ export function SignInCalendarFeed(name: string, feed: string, address: string):
  */
 export function SignInServer(name: string, server: string): $CancellablePromise<$models.ConnectView> {
     return $Call.ByName("github.com/blaktron/agentry-desktop/internal/app.PersistentAPI.SignInServer", name, server).then(($result: any) => {
-        return $$createType13($result)!;
+        return $$createType15($result)!;
     });
 }
 
@@ -720,7 +743,7 @@ export function TestMessenger(name: string, kind: string): $CancellablePromise<s
  */
 export function Transcript(name: string): $CancellablePromise<$models.SessionEventView[]> {
     return $Call.ByName("github.com/blaktron/agentry-desktop/internal/app.PersistentAPI.Transcript", name).then(($result: any) => {
-        return $$createType15($result);
+        return $$createType17($result);
     });
 }
 
@@ -757,12 +780,14 @@ const $$createType3 = $models.PersistentTaskView.createFrom;
 const $$createType4 = $Create.Array($$createType3);
 const $$createType5 = $models.PersistentExportView.createFrom;
 const $$createType6 = $Create.Nullable($$createType5);
-const $$createType7 = $Create.Array($$createType0);
-const $$createType8 = $models.PersistentPairingView.createFrom;
-const $$createType9 = $Create.Nullable($$createType8);
-const $$createType10 = $models.ServerListView.createFrom;
+const $$createType7 = $models.SignalLinkResult.createFrom;
+const $$createType8 = $Create.Nullable($$createType7);
+const $$createType9 = $Create.Array($$createType0);
+const $$createType10 = $models.PersistentPairingView.createFrom;
 const $$createType11 = $Create.Nullable($$createType10);
-const $$createType12 = $models.ConnectView.createFrom;
+const $$createType12 = $models.ServerListView.createFrom;
 const $$createType13 = $Create.Nullable($$createType12);
-const $$createType14 = $models.SessionEventView.createFrom;
-const $$createType15 = $Create.Array($$createType14);
+const $$createType14 = $models.ConnectView.createFrom;
+const $$createType15 = $Create.Nullable($$createType14);
+const $$createType16 = $models.SessionEventView.createFrom;
+const $$createType17 = $Create.Array($$createType16);

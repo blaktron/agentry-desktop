@@ -95,12 +95,12 @@ func TestTheMessengersCardAddsAKeptCredential(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v.Messengers == nil || len(v.Messengers.Kinds) != 4 || len(v.Messengers.Messenger) != 0 {
+	if v.Messengers == nil || len(v.Messengers.Kinds) != 5 || len(v.Messengers.Messenger) != 0 {
 		t.Fatalf("a new Assistant's card: %+v", v.Messengers)
 	}
 	for _, k := range v.Messengers.Kinds {
-		if k.Kind == "signal" {
-			t.Errorf("the card offers Signal, which it cannot set up: %+v", k)
+		if k.Kind == "signal" && k.Fields != "link" {
+			t.Errorf("Signal asks for a credential, and it takes a linked device: %+v", k)
 		}
 		if len(k.Steps) == 0 || k.Note == "" || k.Fields == "" {
 			t.Errorf("kind %s has no words: %+v", k.Kind, k)
@@ -122,10 +122,10 @@ func TestTheMessengersCardAddsAKeptCredential(t *testing.T) {
 	if _, err := rig.p.AddMessenger("assistant", PersistentMessengerForm{Kind: "whatsapp", Token: botToken}); err == nil {
 		t.Fatal("a kind the build does not know was taken")
 	}
-	// Signal is made by linking a device, which the card cannot do: it says
-	// where to, and keeps nothing.
+	// Signal takes no credential: a token is refused, says what to do and
+	// keeps nothing.
 	_, err = rig.p.AddMessenger("assistant", PersistentMessengerForm{Kind: "signal", Token: botToken})
-	if err == nil || !strings.Contains(err.Error(), "--link") {
+	if err == nil || !strings.Contains(err.Error(), "link a device") {
 		t.Fatalf("Signal was added from a token, or refused without saying how: %v", err)
 	}
 	if _, err := keys.Get(persistent.MessengerKeychainAccount("assistant", "signal")); err == nil {
@@ -380,9 +380,8 @@ func linkedSignal(t *testing.T, rig *persistentRig, keys *memSecrets, agent, sto
 	}
 }
 
-// TestASignalDeviceLinkedWithTheCLIShowsInTheCard: the card does not offer
-// Signal, but an agent whose account was linked with the CLI is shown as any
-// messenger is: its state, the agreement when it is switched on again, the
+// TestASignalDeviceLinkedWithTheCLIShowsInTheCard: an agent whose account was
+// linked with the CLI is shown as any messenger is: its state, the agreement when it is switched on again, the
 // pairing with Signal's own words. Its test message is not sent, since the
 // device's store is the agent's alone.
 func TestASignalDeviceLinkedWithTheCLIShowsInTheCard(t *testing.T) {
@@ -402,8 +401,8 @@ func TestASignalDeviceLinkedWithTheCLIShowsInTheCard(t *testing.T) {
 		t.Fatalf("its pairing words: %q", m.PairHint)
 	}
 	for _, k := range v.Messengers.Kinds {
-		if k.Kind == "signal" {
-			t.Fatalf("the card offers Signal: %+v", k)
+		if k.Kind == "signal" && !k.Added {
+			t.Fatalf("Signal is not marked added: %+v", k)
 		}
 	}
 	if b, _ := json.Marshal(v); strings.Contains(string(b), strings.Repeat("ab", 16)) {

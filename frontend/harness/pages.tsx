@@ -15,6 +15,7 @@ import renderPlainPdf from "./fixtures/render-plain.pdf?url";
 import renderHouseCustomPdf from "./fixtures/render-house-custom.pdf?url";
 import renderHouseCustomDrawnPdf from "./fixtures/render-house-custom-drawn.pdf?url";
 import reportDesigns from "../tests/fixtures/reportDesigns.json";
+import signalLinkCode from "./fixtures/signal-link-code.json";
 
 // ?textsize=<percent> is the text size Settings → Home → Accessibility shows.
 // The sizes Go's settings.TextSizes offers.
@@ -507,6 +508,7 @@ const unsafePulling = window.location.hash === "#unsafe-pulling";
 const UNSAFE_IMAGE = "ghcr.io/blaktron/agentry-unsafe-kali:2026.10.30.6@sha256:3e56f7a740b69abfa812be77a0c055bf4693a2092bb68b0bf2aade2585123567";
 let runDefaultsView = { timeoutSeconds: 900, maxTurns: 60, policyPath: "~/.agentry/runner/policy.yaml", where: "here", outputDir: "", chatIdleTimeoutSeconds: 0, runsAtOnce: 1, runsAtOnceMax: 6, runsAtOnceLine: "This computer has 32 GB of memory, so up to 6 runs can run at once.", unsafeMode: unsafeOn, unsafeImage: UNSAFE_IMAGE, builtinNoLimit: true, malwareCheck: location.hash === "#malware-check-on", rememberRuns: location.hash !== "#home-runs-off", runHistoryCount: location.hash === "#home-runs-off" ? 0 : 7, deliverables: location.hash !== "#home-deliverables-off", deliverablesDir: "/home/chris/Documents/Agentry", deliverablesDefault: true, deliverablesError: "" };
 // The harness's event bus: only the Unsafe Mode pull emits on this entry.
+let signalCancel: (() => void) | null = null;
 const pageListeners: Record<string, ((v: any) => void)[]> = {};
 const emitPage = (name: string, v: unknown) => { for (const cb of pageListeners[name] ?? []) cb(v); };
 
@@ -980,6 +982,7 @@ const harnessAssistant = {
       { kind: "discord", title: "Discord", account: "bot", fields: "token", added: false, note: "Discord does not encrypt a bot's conversation end to end, so it can read this one.", steps: ["In Discord's developer portal, make an application and copy its bot's token.", "Paste the token here."] },
       { kind: "slack", title: "Slack", account: "app", fields: "slack", added: true, note: "Slack does not encrypt a bot's conversation end to end, so it can read this one.", steps: ["Show the app manifest below, and create an app from it.", "Paste both tokens here."] },
       { kind: "matrix", title: "Matrix", account: "account", fields: "matrix", added: false, note: "Matrix does not encrypt a bot's conversation end to end, so it can read this one.", steps: ["Make an account for the agent.", "Give its homeserver, user id and password."] },
+      { kind: "signal", title: "Signal", account: "linked device", fields: "link", added: false, note: "Signal encrypts the conversation end to end. It runs in a container of its own and needs a container engine on an amd64 computer.", steps: ["Make a Signal account for the agent, on a spare number, and keep a phone signed in to it. Use an account of its own, not yours: a linked device does not read a chat with yourself.", "Choose Link a device. Agentry shows a code and waits for the phone for five minutes.", "On the phone signed in to the agent's account, open Signal, then Settings, Linked devices, Link new device, and scan the code. Or open the link under it on that phone."] },
     ],
     messengers: [
       { kind: "telegram", title: "Telegram", account: "@sandra_helper_bot", entry: "messenger:telegram", on: true, paired: true, pairedAt: "2026-12-19T18:00:00Z", pairing: false, connection: "connected", state: "Connected", tone: "on", pairHint: "From your own Telegram account, send @sandra_helper_bot" },
@@ -1203,6 +1206,32 @@ g.go = { app: {
     MicrosoftSignIn: async () => harnessAssistant,
     CancelMicrosoftSignIn: async () => {},
     AddMessenger: async () => harnessAssistant,
+    // Linking Signal, scripted with a dummy link that names no device: the
+    // code is shown and the call waits until Cancel; #signal-approve has the
+    // phone approve after a moment, #signal-timeout and #signal-refused end
+    // it the other ways.
+    LinkSignal: async () => {
+      if (homeHash === "#signal-refused") throw new Error("Signal's program is built for amd64 alone, and this container engine is arm64: Signal needs an amd64 computer");
+      emitPage("persistent:signal-link", { agent: "assistant", phase: "preparing", message: "Checking the container engine…" });
+      await new Promise((r) => setTimeout(r, 300));
+      emitPage("persistent:signal-link", { agent: "assistant", phase: "scan", link: "sgnl://linkdevice?uuid=DUMMY-UUID-0000&pub_key=DUMMY-KEY-0000", code: signalLinkCode });
+      const end = (outcome: string, message: string, agent?: unknown) => {
+        emitPage("persistent:signal-link", { agent: "assistant", phase: "ended" });
+        return { outcome, message, agent };
+      };
+      return new Promise((resolve) => {
+        signalCancel = () => resolve(end("cancelled", "The link was cancelled. Nothing was linked."));
+        if (homeHash === "#signal-timeout") setTimeout(() => resolve(end("timeout", "No one scanned the code in time. Nothing was linked: start again for a new code.")), 900);
+        if (homeHash === "#signal-approve") {
+          setTimeout(() => {
+            emitPage("persistent:signal-link", { agent: "assistant", phase: "finishing", message: "The phone approved. Saving the account…" });
+            harnessAssistant.messengers.messengers.push({ kind: "signal", title: "Signal", account: "+15551230000", entry: "messenger:signal", on: true, paired: false, pairing: false, state: "Not paired: nobody can reach the agent yet", tone: "attention", pairHint: "From your own Signal account, which must not be the one +15551230000 is linked to, open a chat with +15551230000 and send" } as never);
+            resolve(end("linked", "Linked Agentry to +15551230000. The device's keys are on this computer's container engine and stay in Signal's list of linked devices until you remove it there.", harnessAssistant));
+          }, 900);
+        }
+      });
+    },
+    CancelSignalLink: async () => { const had = !!signalCancel; signalCancel?.(); signalCancel = null; return had; },
     PairMessenger: async () => ({ code: "K7QM 2XR9", until: "2099-01-01T00:00:00Z", hint: "From your own Telegram account, send @sandra_helper_bot" }),
     TestMessenger: async () => "Sent a test message to your paired Telegram account.",
     RemoveMessenger: async () => harnessAssistant,
