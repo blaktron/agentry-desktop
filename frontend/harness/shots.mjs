@@ -31,8 +31,37 @@ const DESCRIBE_COPY = "Build a QuickAgent using the AI Drafter - just tell it wh
 const BY_HAND_COPY = "Build a QuickAgent manually so that it does exactly what you want with exactly the tools you want. This is useful if you already have a workflow to bring over, or if you know precisely how you want the agent to behave.";
 const KEY_RECOMMENDATION = "Agentry's AI Review is powered by TypeSafe AI's Jev System One. We highly recommend signing up with TypeSafe and getting an API key if you want to build shareable QuickAgents or submit them to Agentry.";
 
+// The kinds set up from a file: Teams, Google Chat and SMS through a relay,
+// and Google Chat over Pub/Sub. Each is shown empty (its form), waiting for
+// the code, connected, and refused. Dummy names; no secret is in any state.
+const FILE_KINDS = [
+  { key: "teams", title: "Microsoft Teams", code: "k7qm-2xr9-hpwz", step: "an Azure Bot app for Teams", choose: "Choose the pairing document…" },
+  { key: "googlechat", title: "Google Chat (through your relay)", code: "k7qm-2xr9-hpwz", step: "a Chat app in your Google Cloud project", choose: "Choose the pairing document…" },
+  { key: "sms", title: "SMS", code: "k7qm-2xr9-hpwz", step: "a Twilio number", choose: "Choose the pairing document…" },
+  { key: "googlechat-pubsub", title: "Google Chat (own app, Pub/Sub)", code: "K7QM 2XR9", step: "a Chat app that publishes to a Pub/Sub topic", choose: "Choose the key file…", subscription: "projects/home-project/subscriptions/chat-events" },
+];
+const CONFIGURE = '[data-preview="agents"] .persistent-agent-card button:has-text("Configure")';
+const ADD_MESSENGER = '.modal .config-card-add:has-text("Add a messenger")';
+function fileKindStates() {
+  return FILE_KINDS.flatMap((k) => {
+    const pick = `.modal .config-add-panel button:text-is("${k.title}")`;
+    const type = k.subscription ? [['.modal .config-add-panel input', k.subscription]] : undefined;
+    const choose = `.modal button:has-text("${k.choose}")`;
+    const open = [CONFIGURE, ADD_MESSENGER, pick];
+    return [
+      { name: `messenger-${k.key}-empty`, url: "/pages.html#relay-empty", note: `${k.title}: its form before anything is chosen, with the steps, the docs link, the note and the file button`, locator: ".modal [data-messengers]", click: open, expectText: [k.step, k.choose, "How to set this up, in the docs"], expectNoText: ["docker pull", "ghcr.io", "Agentry account"] },
+      { name: `messenger-${k.key}-waiting`, url: "/pages.html#relay-empty", note: `${k.title}: added, then Show a code: the code as ${k.key === "googlechat-pubsub" ? "this app made" : "the relay made"} it, its hint and its time`, locator: ".modal [data-messengers]", click: open, type, finallyClick: [choose, '.modal button:has-text("Show a code")'], wait: 600, expectText: [k.code, "It works for"] },
+      { name: `messenger-${k.key}-connected`, url: "/pages.html#relay-connected", note: `${k.title}: paired and connected, in the agent's list with its state`, locator: `.modal [data-messenger="${k.key}"]`, click: [CONFIGURE], expectText: ["Connected"] },
+      { name: `messenger-${k.key}-error`, url: "/pages.html#relay-error", note: `${k.title}: the file refused, in the words of what refused it, with nothing added`, locator: ".modal [data-messengers]", click: open, type, finallyClick: [choose], wait: 400, expectText: k.key === "googlechat-pubsub" ? "Google refused the service account" : "the relay's key is not the one the pairing document names", expectNone: `.modal [data-messenger="${k.key}"]` },
+      { name: `messenger-${k.key}-cancelled`, url: "/pages.html#relay-cancelled", note: `${k.title}: the file chooser closed with no file: the form stays open${k.subscription ? ", the typed subscription kept," : ""} and says nothing was saved`, locator: ".modal [data-messengers]", click: open, type, finallyClick: [choose], wait: 400, expectText: ["No file was chosen. Nothing was saved.", ...(k.subscription ? [] : [k.choose])], expectNoText: ["saved. The agent takes it"], expectNone: `.modal [data-messenger="${k.key}"]` },
+      ...(k.key === "googlechat-pubsub" ? [] : [{ name: `messenger-${k.key}-not-running`, url: "/pages.html#relay-notrunning", note: `${k.title}: a code asked for while the agent is stopped: said so, no code`, locator: ".modal [data-messengers]", click: [...open, choose, '.modal button:has-text("Show a code")'], wait: 400, expectText: "Start the Assistant first", expectNone: "[data-pairing-code]" }]),
+    ];
+  });
+}
+
 // One entry per state the panel can be in.
 const states = [
+  ...fileKindStates(),
   // Report bug: the card over the page, and the link above the version.
   { name: "bugreport", url: "/modals.html#bugreport", note: "signed in: the box, Cancel and Submit", expectText: "Tell us what went wrong" },
   { name: "bugreport-signedout", url: "/modals.html#bugreport-signedout", note: "signed out: Sign in instead of the box", expectText: "Sign in to report a bug, so we can email you when it is fixed." },

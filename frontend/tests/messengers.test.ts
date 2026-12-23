@@ -3,7 +3,7 @@
 // drawn on its own card, never in a grid.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addTitle, codeWords, emptyDraft, messengerForm, messengerFormOK, pairingLine, removeWords } from "../src/messengers.ts";
+import { addTitle, codeSource, codeWords, subscriptionOK, emptyDraft, messengerForm, messengerFormOK, pairingLine, removeWords } from "../src/messengers.ts";
 import { cardIcon, configGrids } from "../src/configCards.ts";
 
 const tg = "123456:" + "A".repeat(35);
@@ -69,4 +69,42 @@ test("a messenger's entry is on the Messengers card, in no grid, with the chat g
   const ids = configGrids(agent).flatMap((g) => g.entries.map((e) => e.id));
   assert.deepEqual(ids, ["share"]);
   assert.deepEqual(cardIcon(entry as never), { kind: "glyph", key: "chat" });
+});
+
+test("a relay kind needs nothing typed, and a Pub/Sub kind needs a subscription's full name", () => {
+  const d = emptyDraft("teams");
+  assert.equal(messengerFormOK("relay", d), true);
+  const p = emptyDraft("googlechat-pubsub");
+  assert.equal(messengerFormOK("pubsub", p), false);
+  assert.equal(messengerFormOK("pubsub", { ...p, subscription: "chat-events" }), false);
+  assert.equal(messengerFormOK("pubsub", { ...p, subscription: "projects/home-project/subscriptions/chat-events" }), true);
+  assert.equal(messengerFormOK("pubsub", { ...p, subscription: " projects/home-project/subscriptions/chat-events\n" }), true);
+  assert.equal(subscriptionOK("projects/home-project/topics/chat-events"), false);
+  assert.equal(subscriptionOK("projects/Home/subscriptions/chat-events"), false);
+});
+
+test("no form carries what a file holds: the file is chosen in Go, so no secret is a field", () => {
+  const draft = { ...emptyDraft("teams"), token: "pasted", password: "pw", appToken: "xapp-x", botToken: "xoxb-x" };
+  assert.deepEqual(messengerForm("relay", draft), { kind: "teams" });
+  assert.deepEqual(messengerForm("pubsub", { ...draft, kind: "googlechat-pubsub" }), { kind: "googlechat-pubsub" });
+  assert.equal(messengerFormOK("relay", draft), true);
+});
+
+test("the words for a relay or Pub/Sub kind name what stays behind, and the code's maker", () => {
+  assert.match(addTitle({ title: "SMS", added: true, fields: "relay" }), /choose its document again/);
+  assert.match(addTitle({ title: "Google Chat (own app, Pub/Sub)", added: true, fields: "pubsub" }), /key file again/);
+  assert.equal(addTitle({ title: "SMS", added: false, fields: "relay" }), "SMS");
+  assert.match(removeWords({ title: "SMS", kind: "sms", relay: true }, "relay device"), /your relay is told the pairing is over/);
+  assert.match(removeWords({ title: "Google Chat", kind: "googlechat-pubsub" }, "Chat app"), /still yours in your Google Cloud project/);
+  assert.equal(codeSource({ relay: true }), "Your relay made this code.");
+  assert.equal(codeSource({ relay: false }), "");
+});
+
+test("no word of the new kinds tells a person to pull the relay's image or to sign in with an account", () => {
+  const words = [
+    removeWords({ title: "SMS", kind: "sms", relay: true }, "relay device"),
+    removeWords({ title: "Google Chat", kind: "googlechat-pubsub" }, "Chat app"),
+    addTitle({ title: "Teams", added: false, fields: "relay" }),
+  ].join(" ");
+  assert.doesNotMatch(words, /docker|ghcr|pull the|sign in with/i);
 });

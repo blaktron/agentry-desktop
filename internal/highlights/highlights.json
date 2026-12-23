@@ -1,6 +1,14 @@
 {
   "versions": [
     {
+      "version": "0.7.60",
+      "highlights": [
+        "Set up Teams, Google Chat and SMS through your own relay from the Messengers card, with a file you choose.",
+        "Set up Google Chat over Pub/Sub from the card with its subscription's name and a key file.",
+        "A relay's pairing code is shown as the relay made it, and removing a paired one ends the pairing at the relay."
+      ]
+    },
+    {
       "version": "0.7.59",
       "highlights": [
         "You can now set up Signal for a persistent agent from the Messengers card by scanning a code with your phone.",

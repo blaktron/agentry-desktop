@@ -77,10 +77,10 @@ github.com/aws/smithy-go v1.28.13 h1:cBdveQH7NJe99gJKArwOKc11/57r17Gjq374TgDs6LY
 github.com/aws/smithy-go v1.28.13/go.mod h1:YE2RhdIuDbA5E5bTdciG9KrW3+TiEONeUWCqxX9i1Fc=
 github.com/aymanbagabas/go-osc52/v2 v2.0.1 h1:HwpRHbFMcZLEVr42D4p7XBqjyuxQH5SMiErDT4WkJ2k=
 github.com/aymanbagabas/go-osc52/v2 v2.0.1/go.mod h1:uYgXzlJ7ZpABp8OJ+exZzJJhRNQ2ASbcXHWsFqH8hp8=
-github.com/blaktron/agentry v0.7.21 h1:mOFR4/iKlKTfi/lJVUE4mENk6wxk2eyjgqSGtUpAk0Q=
-github.com/blaktron/agentry v0.7.21/go.mod h1:OU8PyD8zPZIwmrZJNxME8FESHNW9kt+HEdS//sKZFng=
-github.com/blaktron/agentry-cli v0.7.75 h1:Gq0WcIdvIfv6XtVz9rZV5cE4q4hc6iW6Em1K/ABkF1g=
-github.com/blaktron/agentry-cli v0.7.75/go.mod h1:yTHUn/eTGShZJ0c1UnKHTInXogiK8glpxUi0+CBo1HA=
+github.com/blaktron/agentry v0.7.22 h1:uYXJgn4QRrpmvhHRBI4XfbdGOco0eIqeZ05vhlmw2H0=
+github.com/blaktron/agentry v0.7.22/go.mod h1:KMAmRXzF+IkbuC6iSIY53Z4P+90QJLUERC1Hma55tjU=
+github.com/blaktron/agentry-cli v0.7.77 h1:YEaVjKnqcdAlJun+vUCyWT6O00xl9pqkcPDsepMc2p0=
+github.com/blaktron/agentry-cli v0.7.77/go.mod h1:3fMQ69VJdNhGdLFstiTb8Lt4+KPfZCrIrQ0oEOuKf60=
 github.com/bmatcuk/doublestar v1.1.1/go.mod h1:UD6OnuiIn0yFxxA2le/rnRU1G4RaI4UvFv1sNto9p6w=
 github.com/boombuler/barcode v1.2.0 h1:tR9VecMgZeB1WXViNr9Xz4VTEcteFY0kZ6cbTfNx6nU=
 github.com/boombuler/barcode v1.2.0/go.mod h1:paBWMcWSl3LHKBqUq+rly7CNSldXjb2rDl3JlRe0mD8=
@@ -112,8 +112,8 @@ github.com/cloudflare/circl v1.6.3 h1:9GPOhQGF9MCYUeXyMYlqTR6a5gTrgR/fBLXvUgtVcg
 github.com/cloudflare/circl v1.6.3/go.mod h1:2eXP6Qfat4O/Yhh8BznvKnJ+uzEoTQ6jVKJRn81BiS4=
 github.com/codahale/rfc6979 v0.0.0-20141003034818-6a90f24967eb h1:EDmT6Q9Zs+SbUoc7Ik9EfrFqcylYqgPZ9ANSbTAntnE=
 github.com/codahale/rfc6979 v0.0.0-20141003034818-6a90f24967eb/go.mod h1:ZjrT6AXHbDs86ZSdt/osfBi5qfexBrKUdONk989Wnk4=
-github.com/coder/websocket v1.8.15 h1:6B2JPeOGlpff2Uz6vOEH1Vzpi0iUz20A+lPVhPHtNUA=
-github.com/coder/websocket v1.8.15/go.mod h1:NX3SzP+inril6yawo5CQXx8+fk145lPDC6pumgx0mVg=
+github.com/coder/websocket v1.8.17 h1:nA5x7JVYEZI8GU0EG97skw9fhLA7pmsODOSM8En1JdU=
+github.com/coder/websocket v1.8.17/go.mod h1:slZlZ2RCpBuY7SoXP2ua+STdhFHqyi8S9HbNrP06H18=
 github.com/coreos/go-oidc/v3 v3.22.0 h1:y8M77qLxyngarwgF2GyM8BNksxlcvofh5o/47cZNA+s=
 github.com/coreos/go-oidc/v3 v3.22.0/go.mod h1:hXahH/nlbP1Mi2E5FvVsIQVa6ZM2UlLSDizduhbtoDw=
 github.com/cyberphone/json-canonicalization v0.0.0-20261011152517-32a48195b9b2 h1:kiKRqubtsqSxZQKODeKebT0Im5VtsHkLnmVHNSTIgrk=

@@ -17,14 +17,28 @@ export type MessengerDraft = {
   password: string;
   /** Matrix: sign in with a password (true) or paste an access token. */
   signIn: boolean;
+  /** Google Chat over Pub/Sub: the subscription's full name. */
+  subscription: string;
 };
 
-export const emptyDraft = (kind: string): MessengerDraft => ({ kind, token: "", appToken: "", botToken: "", homeserver: "", user: "", password: "", signIn: true });
+export const emptyDraft = (kind: string): MessengerDraft => ({ kind, token: "", appToken: "", botToken: "", homeserver: "", user: "", password: "", signIn: true, subscription: "" });
+
+/** A Pub/Sub subscription's full name, as the CLI takes it. */
+export const SUBSCRIPTION = /^projects\/[a-z][a-z0-9.:-]{4,60}[a-z0-9]\/subscriptions\/[A-Za-z][A-Za-z0-9._~+%-]{2,254}$/;
+
+/** subscriptionOK says the text names a subscription: projects/<project>/subscriptions/<name>. */
+export const subscriptionOK = (s: string): boolean => SUBSCRIPTION.test(s.trim());
 
 /** messengerFormOK says the draft holds every field its kind asks for, in a
  *  shape worth sending: the service is asked about the rest. */
 export function messengerFormOK(fields: string, d: MessengerDraft): boolean {
   switch (fields) {
+    // A kind set up from a file has nothing to type but a subscription's name:
+    // the file is chosen in the native picker, which Go reads.
+    case "relay":
+      return true;
+    case "pubsub":
+      return subscriptionOK(d.subscription);
     case "slack":
       return /^xapp-/.test(d.appToken.trim()) && /^xoxb-/.test(d.botToken.trim()) && secretValueOK(d.appToken.trim()) && secretValueOK(d.botToken.trim());
     case "matrix": {
@@ -39,6 +53,10 @@ export function messengerFormOK(fields: string, d: MessengerDraft): boolean {
 /** messengerForm is the draft as the form Go takes: only what the kind uses. */
 export function messengerForm(fields: string, d: MessengerDraft): app.PersistentMessengerForm {
   const f: Record<string, string> = { kind: d.kind };
+  if (fields === "relay" || fields === "pubsub") {
+    // Set up from a file Go reads: nothing of it is in the form.
+    return f as unknown as app.PersistentMessengerForm;
+  }
   if (fields === "slack") {
     f.appToken = d.appToken.trim();
     f.botToken = d.botToken.trim();
@@ -71,13 +89,22 @@ export function codeWords(until: string, now: number): string | null {
  *  device is linked again). */
 export function addTitle(k: Pick<app.PersistentMessengerKindView, "title" | "added" | "fields">): string {
   if (k.fields === "link") return k.added ? `${k.title}: link a device again` : k.title;
+  if (k.fields === "relay") return k.added ? `${k.title}: choose its document again` : k.title;
+  if (k.fields === "pubsub") return k.added ? `${k.title}: choose its key file again` : k.title;
   return k.added ? `${k.title}: set its credential again` : k.title;
 }
 
 /** What a messenger's remove says it keeps: the account on the service. */
-export function removeWords(m: Pick<app.PersistentMessengerView, "title" | "kind">, account: string): string {
+export function removeWords(m: Pick<app.PersistentMessengerView, "title" | "kind"> & { relay?: boolean }, account: string): string {
   if (m.kind === "signal") return SIGNAL_REMOVE_WORDS;
+  if (m.relay) return `This removes ${m.title} from the agent and deletes the pairing document and the pairing's token from your system keychain. If your account is paired, your relay is told the pairing is over first. The device stays in your relay's devices list until you take it out and reload the relay.`;
+  if (m.kind === "googlechat-pubsub") return `This removes ${m.title} from the agent and its key and subscription from your system keychain. The Chat app and the service account's key are still yours in your Google Cloud project: delete them there if you no longer want them.`;
   return `This removes ${m.title} from the agent and its credential from your system keychain. The ${account} itself is still yours on ${m.title}: delete it there if you no longer want it.`;
+}
+
+/** What the pairing code panel says it is, and who made it. */
+export function codeSource(m: Pick<app.PersistentMessengerView, "relay">): string {
+  return m.relay ? "Your relay made this code." : "";
 }
 
 /** The pairing's state as a line, for a messenger that is not paired. */

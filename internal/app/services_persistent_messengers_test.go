@@ -84,7 +84,7 @@ func newMessengerRig(t *testing.T) (*persistentRig, *telegramFake, *memSecrets) 
 }
 
 // TestTheMessengersCardAddsAKeptCredential: a new Assistant has the card with
-// every kind and no messenger; the Desktop-only Main has none. Adding Telegram
+// every kind it sets up and no messenger; the Desktop-only Main has none. Adding Telegram
 // asks the service about the token before anything is kept, keeps it in the
 // keychain under the CLI's own name once the agreement is given, turns the
 // roster entry on and never sends the token back to the page; a service that
@@ -95,7 +95,7 @@ func TestTheMessengersCardAddsAKeptCredential(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v.Messengers == nil || len(v.Messengers.Kinds) != 5 || len(v.Messengers.Messenger) != 0 {
+	if v.Messengers == nil || len(v.Messengers.Kinds) != 9 || len(v.Messengers.Messenger) != 0 {
 		t.Fatalf("a new Assistant's card: %+v", v.Messengers)
 	}
 	for _, k := range v.Messengers.Kinds {

@@ -34,6 +34,7 @@ import (
 	"github.com/blaktron/agentry-cli/pkg/runner/policy"
 	"github.com/blaktron/agentry-cli/pkg/runner/receipt"
 	"github.com/blaktron/agentry-cli/pkg/runner/session"
+	"github.com/blaktron/agentry-cli/runnerimage/messenger"
 
 	"github.com/blaktron/agentry-desktop/internal/build"
 	"github.com/blaktron/agentry-desktop/internal/notify"
@@ -127,8 +128,15 @@ type PersistentAPI struct {
 	secrets         persistent.Secrets
 	// pickFolder and exportMemory stand in for the native folder picker
 	// and the memory's one-shot copy in a test.
-	pickFolder   func() (string, error)
-	exportMemory func(ctx context.Context, home string, a persistent.Agent, dir string) (persistent.Exported, error)
+	pickFolder func() (string, error)
+	// pickMessengerFile and pairOffer stand in for the native file picker
+	// that chooses a pairing document or a key file, and for the running
+	// agent's request for the code its relay makes, in a test.
+	pickMessengerFile func(k messenger.Kind) (string, error)
+	// messengerLocks serialise the changes to one agent's messengers.
+	messengerLocks sync.Map
+	pairOffer      func(ctx context.Context, home, agent, kind string) (persistent.PairOffer, error)
+	exportMemory   func(ctx context.Context, home string, a persistent.Agent, dir string) (persistent.Exported, error)
 	// viewing is the agent whose page the window shows while it has the
 	// focus ("" for none), as the page reports it: its tasks raise no
 	// notification then.
@@ -1673,8 +1681,16 @@ func (p *PersistentAPI) OpenPort(name, port string) error {
 	return fmt.Errorf("the %s has no port named %s", v.Title, port)
 }
 
+// applyChange is persistent.Configure; a test replaces it to see the time
+// limit each call gets and to make a change fail.
+var applyChange = persistent.Configure
+
+// changeWait is how long one apply of a change may take. It is not spent
+// while the person reads an agreement: each apply gets its own.
+var changeWait = time.Minute
+
 // configure applies one change, asking the person where it widens the
-// roster.
+// roster. The time limit of the second apply starts after the answer.
 func (p *PersistentAPI) configure(a persistent.Agent, c persistent.Change) error {
 	home, err := p.home()
 	if err != nil {
@@ -1683,9 +1699,13 @@ func (p *PersistentAPI) configure(a persistent.Agent, c persistent.Change) error
 	if err := p.waitStart(a.Name); err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-	defer cancel()
-	_, _, err = persistent.Configure(ctx, home, a, persistent.ClientDesktop, c)
+	apply := func(c persistent.Change) error {
+		ctx, cancel := context.WithTimeout(context.Background(), changeWait)
+		defer cancel()
+		_, _, err := applyChange(ctx, home, a, persistent.ClientDesktop, c)
+		return err
+	}
+	err = apply(c)
 	var consent *persistent.ConsentError
 	if !errors.As(err, &consent) {
 		return err
@@ -1695,8 +1715,7 @@ func (p *PersistentAPI) configure(a persistent.Agent, c persistent.Change) error
 		return err
 	}
 	c.Consent = true
-	_, _, err = persistent.Configure(ctx, home, a, persistent.ClientDesktop, c)
-	return err
+	return apply(c)
 }
 
 // SetDevHost readies the Coding agent's dev server and saves it: answer is
