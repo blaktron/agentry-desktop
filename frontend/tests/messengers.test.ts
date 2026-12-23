@@ -94,7 +94,7 @@ test("the words for a relay or Pub/Sub kind name what stays behind, and the code
   assert.match(addTitle({ title: "SMS", added: true, fields: "relay" }), /choose its document again/);
   assert.match(addTitle({ title: "Google Chat (own app, Pub/Sub)", added: true, fields: "pubsub" }), /key file again/);
   assert.equal(addTitle({ title: "SMS", added: false, fields: "relay" }), "SMS");
-  assert.match(removeWords({ title: "SMS", kind: "sms", relay: true }, "relay device"), /tells your relay the pairing is over/);
+  assert.match(removeWords({ title: "SMS", kind: "sms", relay: true }, "relay device"), /your relay is told the pairing is over/);
   assert.match(removeWords({ title: "Google Chat", kind: "googlechat-pubsub" }, "Chat app"), /still yours in your Google Cloud project/);
   assert.equal(codeSource({ relay: true }), "Your relay made this code.");
   assert.equal(codeSource({ relay: false }), "");

@@ -29,7 +29,9 @@ import { hostOf } from "../connections";
 import { SHARE_SWITCH_LABEL, agentCalled, canAddServer, portOpenable, retryChanges, serverListLine, serverRowOf, serverSearchNote, serverShareSwitch, shareSwitchNote, type ServerForm } from "../persistentAgents";
 import { Button, ErrorBox, Field, Input, Modal, Notice, OptionsMenu, Select, Spinner } from "../ui";
 
-export type Act = (f: () => Promise<app.PersistentAgentView>, what?: string) => Promise<boolean>;
+/** One change at a time. A change that answers null changed nothing (a cancelled
+ *  file picker): the card says nothing was saved, and act answers false. */
+export type Act = (f: () => Promise<app.PersistentAgentView | null>, what?: string) => Promise<boolean>;
 
 /** The grids. withAdds draws the Add cards (the Configuration);
  *  without them the cards are only switched (the agent's page). */
@@ -47,7 +49,9 @@ export function ConfigCards({ agent, onChanged, onError, onSaved, withAdds = tru
     setBusy(true);
     onError(null);
     try {
-      onChanged(await f());
+      const v = await f();
+      if (!v) return false;
+      onChanged(v);
       if (what) onSaved?.(what);
       return true;
     } catch (e) {

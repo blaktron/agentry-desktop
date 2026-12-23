@@ -68,5 +68,8 @@ func TestMain(m *testing.M) {
 	}
 	code := m.Run()
 	_ = os.RemoveAll(dir)
+	if relayBuildDir != "" {
+		_ = os.RemoveAll(relayBuildDir)
+	}
 	os.Exit(code)
 }

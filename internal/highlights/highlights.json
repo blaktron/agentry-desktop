@@ -5,7 +5,7 @@
       "highlights": [
         "Set up Teams, Google Chat and SMS through your own relay from the Messengers card, with a file you choose.",
         "Set up Google Chat over Pub/Sub from the card with its subscription's name and a key file.",
-        "A relay's pairing code is shown as the relay made it, and removing its messenger tells the relay."
+        "A relay's pairing code is shown as the relay made it, and removing a paired one ends the pairing at the relay."
       ]
     },
     {
