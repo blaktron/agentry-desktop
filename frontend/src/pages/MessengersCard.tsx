@@ -158,7 +158,7 @@ function AddMessenger({ agent, kinds, busy, act, onDone }: {
   if (!draft || !kind) {
     return (
       <div className="persistent-server-form">
-        <p className="small">Choose a messenger. Signal and WhatsApp come later.</p>
+        <p className="small">Choose a messenger. Signal is set up from a terminal for now, and WhatsApp comes later.</p>
         <div className="row gap" role="group" aria-label="Messenger kinds">
           {kinds.map((k) => (
             <Button key={k.kind} onClick={() => setDraft(emptyDraft(k.kind))}>{addTitle(k)}</Button>
