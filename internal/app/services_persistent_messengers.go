@@ -498,7 +498,7 @@ const windowsKeychainLimit = 2560
 // credential, or returns err as it is.
 func keychainRefusal(k messenger.Kind, err error) error {
 	if errors.Is(err, keyring.ErrSetDataTooBig) || strings.Contains(err.Error(), "too big") {
-		return fmt.Errorf("the %s credential is too large for this computer's keychain, so nothing was saved. A smaller key file, or a shorter subscription name, may fit; otherwise add it with the command line", k.Title)
+		return fmt.Errorf("the %s credential is too large for this computer's keychain, so nothing was saved", k.Title)
 	}
 	return err
 }

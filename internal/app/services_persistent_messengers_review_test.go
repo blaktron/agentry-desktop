@@ -311,3 +311,24 @@ func TestThePickerOffersAllFilesToo(t *testing.T) {
 		}
 	}
 }
+
+// A credential the keychain will not take is refused in plain words, and the
+// message does not send the person to the command line, which keeps the
+// credential in the same keychain with the same limit.
+func TestKeychainRefusalSendsNowhereElse(t *testing.T) {
+	k, err := messengerKind(messenger.KindGoogleChatPubSub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = keychainRefusal(k, keyring.ErrSetDataTooBig)
+	if err == nil || !strings.Contains(err.Error(), "too large for this computer's keychain") || !strings.Contains(err.Error(), "nothing was saved") {
+		t.Fatalf("refusal = %v", err)
+	}
+	if strings.Contains(err.Error(), "command line") {
+		t.Fatalf("refusal points at the command line: %v", err)
+	}
+	other := errors.New("locked")
+	if got := keychainRefusal(k, other); got != other {
+		t.Fatalf("an unrelated error changed: %v", got)
+	}
+}
