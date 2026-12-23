@@ -3,7 +3,10 @@
 // Go's native dialog, as any widening), its account, whether the person's
 // own account is paired, its connection and what the runner policy refuses;
 // its menu holds Pair, Send a test message and Remove. Signal is linked, not
-// given a credential: its Add panel is the QR code of pages/SignalLink.tsx. The Add card asks for
+// given a credential: its Add panel is the QR code of pages/SignalLink.tsx.
+// Teams, Google Chat, SMS and Google Chat over Pub/Sub are set up from a
+// file chosen in the native picker (pages/FileMessenger.tsx); the code of the
+// first three is made by the person's relay and shown as it came. The Add card asks for
 // a kind's credential in password fields: it goes to Go, which asks the
 // service about it and keeps it in the system keychain, and the fields are
 // emptied; it never comes back to the page and never goes through the chat.
@@ -12,9 +15,10 @@ import * as PersistentAPI from "../../bindings/github.com/blaktron/agentry-deskt
 import type * as app from "../../bindings/github.com/blaktron/agentry-desktop/internal/app/models";
 import { cardIcon } from "../configCards";
 import { AddGlyph, ConfigIcon } from "../configGlyphs";
-import { addTitle, codeWords, emptyDraft, messengerForm, messengerFormOK, pairingLine, removeWords, type MessengerDraft } from "../messengers";
+import { addTitle, codeSource, codeWords, emptyDraft, messengerForm, messengerFormOK, pairingLine, removeWords, type MessengerDraft } from "../messengers";
 import { Button, Field, Input, Notice, OptionsMenu } from "../ui";
 import type { Act } from "./ConfigCards";
+import { FileMessenger } from "./FileMessenger";
 import { SignalLink } from "./SignalLink";
 
 export function MessengersCard({ agent, busy, act, onError, manage }: {
@@ -28,6 +32,7 @@ export function MessengersCard({ agent, busy, act, onError, manage }: {
 }) {
   const m = agent.messengers;
   const [adding, setAdding] = useState(false);
+  const [note, setNote] = useState("");
   if (!m || (!manage && m.messengers.length === 0)) return null;
   const entry = (id: string) => agent.roster.find((e) => e.id === id);
   return (
@@ -35,18 +40,19 @@ export function MessengersCard({ agent, busy, act, onError, manage }: {
       <h3>Messengers</h3>
       <div className="config-grid">
         {m.messengers.map((x) => (
-          <MessengerItem key={x.kind} agent={agent} m={x} line={entry(x.entry)?.line ?? ""} busy={busy} act={act} onError={onError} manage={manage} />
+          <MessengerItem key={x.kind} agent={agent} m={x} line={entry(x.entry)?.line ?? ""} busy={busy} act={act} onError={onError} onNote={setNote} manage={manage} />
         ))}
         {manage && (
           <button type="button" className={`config-card config-card-add${adding ? " open" : ""}`} disabled={busy} aria-expanded={adding} onClick={() => setAdding(!adding)}>
             <AddGlyph />
             <span className="config-card-text">
               <span className="config-card-name">Add a messenger</span>
-              <span className="config-card-line">Talk to {agent.displayName || agent.title} from Telegram, Discord, Slack, Matrix or Signal</span>
+              <span className="config-card-line">Talk to {agent.displayName || agent.title} from Telegram, Discord, Slack, Matrix, Signal, Teams, Google Chat or SMS</span>
             </span>
           </button>
         )}
       </div>
+      {note && <p className="small" role="status" data-messenger-note>{note}</p>}
       {manage && adding && (
         <div className="config-add-panel">
           <AddMessenger agent={agent} kinds={m.kinds} busy={busy} act={act} onDone={() => setAdding(false)} />
@@ -56,8 +62,8 @@ export function MessengersCard({ agent, busy, act, onError, manage }: {
   );
 }
 
-function MessengerItem({ agent, m, line, busy, act, onError, manage }: {
-  agent: app.PersistentAgentView; m: app.PersistentMessengerView; line: string; busy: boolean; act: Act; onError: (e: string | null) => void; manage: boolean;
+function MessengerItem({ agent, m, line, busy, act, onError, onNote, manage }: {
+  agent: app.PersistentAgentView; m: app.PersistentMessengerView; line: string; busy: boolean; act: Act; onError: (e: string | null) => void; onNote: (note: string) => void; manage: boolean;
 }) {
   const [pairing, setPairing] = useState<app.PersistentPairingView | null>(null);
   const [removing, setRemoving] = useState(false);
@@ -72,6 +78,8 @@ function MessengerItem({ agent, m, line, busy, act, onError, manage }: {
     try {
       setPairing(await PersistentAPI.PairMessenger(agent.name, m.kind));
     } catch (e) {
+      // Said on the card too: the page's error line is far above it.
+      setResult(String(e).replace(/^Error:\s*/, ""));
       onError(String(e));
     }
   };
@@ -87,10 +95,21 @@ function MessengerItem({ agent, m, line, busy, act, onError, manage }: {
       setTesting(false);
     }
   };
+  const remove = async () => {
+    onNote("");
+    // The relay's refusal to be told is not a failure of the removal: its
+    // words are kept on the card.
+    await act(async () => {
+      const v = await PersistentAPI.RemoveMessenger(agent.name, m.kind);
+      onNote(v.messengers?.note ?? "");
+      return v;
+    }, `${m.title} removed`);
+    setRemoving(false);
+  };
   const left = pairing ? codeWords(pairing.until, now) : null;
   const items = [
     { key: "pair", label: m.paired ? "Pair another account" : "Pair your account", onSelect: () => void pair(), disabled: busy || !m.on },
-    { key: "test", label: "Send a test message", onSelect: () => void test(), disabled: busy || testing },
+    { key: "test", label: m.relay ? "Check the relay" : "Send a test message", onSelect: () => void test(), disabled: busy || testing },
     { key: "remove", label: "Remove", onSelect: () => setRemoving(true), disabled: busy },
   ];
   return (
@@ -118,6 +137,7 @@ function MessengerItem({ agent, m, line, busy, act, onError, manage }: {
       {pairing && (
         <div className="config-card-confirm small" data-pairing-code>
           <p>{pairing.hint}:</p>
+          {codeSource(m) && <p className="muted">{codeSource(m)}</p>}
           <p className="mono" style={{ fontSize: "1.4em", letterSpacing: "0.1em" }} aria-label={`The code is ${pairing.code.split("").join(" ")}`}>{pairing.code}</p>
           <p className="muted" role="status">{left ? `It works for ${left}. Only the account that sends it reaches the agent; the agent must be running to take it.` : "It has ended. Show a new one."}</p>
           <div className="row" style={{ justifyContent: "flex-end" }}>
@@ -132,7 +152,7 @@ function MessengerItem({ agent, m, line, busy, act, onError, manage }: {
           <p>{removeWords(m, m.title === "Telegram" || m.title === "Discord" ? "bot" : "account")}</p>
           <div className="row" style={{ justifyContent: "flex-end" }}>
             <Button onClick={() => setRemoving(false)} disabled={busy}>Cancel</Button>
-            <Button variant="danger" disabled={busy} onClick={() => void act(() => PersistentAPI.RemoveMessenger(agent.name, m.kind), `${m.title} removed`).then(() => setRemoving(false))}>Remove</Button>
+            <Button variant="danger" disabled={busy} onClick={() => void remove()}>Remove</Button>
           </div>
         </div>
       )}
@@ -168,6 +188,9 @@ function AddMessenger({ agent, kinds, busy, act, onDone }: {
         </div>
       </div>
     );
+  }
+  if (kind.fields === "relay" || kind.fields === "pubsub") {
+    return <FileMessenger agent={agent} kind={kind} busy={busy} act={act} onDone={onDone} onBack={() => setDraft(null)} />;
   }
   if (kind.fields === "link") {
     return <SignalLink agent={agent} kind={kind} busy={busy} act={act} onDone={onDone} onBack={() => setDraft(null)} />;

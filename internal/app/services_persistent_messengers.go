@@ -10,12 +10,15 @@ package app
 // `agentry agent messenger`, over the same config and keychain entries.
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/blaktron/agentry-cli/pkg/managed"
 	"github.com/blaktron/agentry-cli/pkg/runner/persistent"
@@ -32,6 +35,9 @@ type PersistentMessengerView struct {
 	// account's homeserver.
 	Account string `json:"account"`
 	Server  string `json:"server,omitempty"`
+	// Relay says the code that pairs it is made by the person's own relay,
+	// not by this app.
+	Relay bool `json:"relay,omitempty"`
 	// Entry is its roster entry, which the on/off switch changes.
 	Entry string `json:"entry"`
 	On    bool   `json:"on"`
@@ -64,13 +70,18 @@ type PersistentMessengerKindView struct {
 	Account string `json:"account"`
 	// Fields is what the form asks: "token", "slack" (the app-level and the
 	// bot's tokens), "matrix" (a homeserver, then a password and user or
-	// an access token) or "link" (no credential: a device is linked by
-	// scanning a code).
+	// an access token), "link" (no credential: a device is linked by
+	// scanning a code), "relay" (a pairing document the relay made, chosen
+	// as a file) or "pubsub" (a subscription's name and a service account's
+	// key file, chosen as a file).
 	Fields string `json:"fields"`
 	// Steps make the account, in order.
 	Steps []string `json:"steps"`
 	// Note is what the person should know first: what the service can read.
 	Note string `json:"note"`
+	// Docs is the page of the docs site that sets the service up, for a
+	// kind that needs something made outside Agentry first.
+	Docs string `json:"docs,omitempty"`
 	// Added says the agent has one already, so adding sets its credential
 	// again.
 	Added bool `json:"added"`
@@ -81,6 +92,9 @@ type PersistentMessengerKindView struct {
 type PersistentMessengersView struct {
 	Kinds     []PersistentMessengerKindView `json:"kinds"`
 	Messenger []PersistentMessengerView     `json:"messengers"`
+	// Note is something the person should read after a removal: the relay
+	// could not be told that the pairing is over. Empty in every other view.
+	Note string `json:"note,omitempty"`
 }
 
 // PersistentMessengerForm is what the Add form sends: the kind and what its
@@ -129,6 +143,14 @@ var messengerSteps = map[string][]string{
 		"Choose Link a device. Agentry shows a code and waits for the phone for five minutes.",
 		"On the phone signed in to the agent's account, open Signal, then Settings, Linked devices, Link new device, and scan the code. Or open the link under it on that phone.",
 	},
+	messenger.KindTeams:      relaySteps("an Azure Bot app for Teams"),
+	messenger.KindGoogleChat: relaySteps("a Chat app in your Google Cloud project"),
+	messenger.KindSMS:        relaySteps("a Twilio number"),
+	messenger.KindGoogleChatPubSub: {
+		"In your Google Cloud project, make a Chat app that publishes to a Pub/Sub topic, a pull subscription of that topic, and a service account with the Pub/Sub Subscriber role on the subscription.",
+		"Download a JSON key for the service account.",
+		"Type the subscription's name, as projects/<project>/subscriptions/<name>, and choose the key file.",
+	},
 	messenger.KindMatrix: {
 		"Make an account for the agent, on your homeserver or another.",
 		"Give its homeserver's address and the account's user id and password: Agentry signs in once and keeps the session's access token, never the password. Or paste an access token instead.",
@@ -136,8 +158,41 @@ var messengerSteps = map[string][]string{
 	},
 }
 
+// relaySteps are the steps of a kind that reaches the agent through a relay
+// the person runs, with the account the service needs.
+func relaySteps(account string) []string {
+	return []string{
+		"Run the messenger relay at an address of your own, with " + account + ". The page linked below says how.",
+		"Make a pairing document for this computer with the relay's device command, add the device to the relay and save the document to a file.",
+		"Choose that file here. Agentry checks the relay's public key before it sends the relay anything, and keeps the document in your system keychain.",
+	}
+}
+
+// Where each kind that needs something made outside Agentry is explained.
+const (
+	messengerRelayDocs  = "https://docs.secureagentry.net/agentry/messenger-relay/"
+	messengerPubSubDocs = "https://docs.secureagentry.net/agentry/messenger-googlechat-pubsub/"
+)
+
+// messengerDocs is the docs page of a kind that needs one, or "".
+func messengerDocs(k messenger.Kind) string {
+	switch {
+	case k.Relay:
+		return messengerRelayDocs
+	case k.Name == messenger.KindGoogleChatPubSub:
+		return messengerPubSubDocs
+	}
+	return ""
+}
+
 // messengerNote is what the service can read of the conversation.
 func messengerNote(k messenger.Kind) string {
+	if k.Relay {
+		return k.Title + " messages pass through the relay you run. The relay and the service can read them, and none of it is encrypted end to end; the relay keeps none. Whoever holds the relay's key can also send the agent messages as if they were you. Text only, in direct messages."
+	}
+	if k.Name == messenger.KindGoogleChatPubSub {
+		return "Google carries these messages from your own Chat app through a Pub/Sub subscription of your project, and can read them. Anyone who may publish to that topic can also send the agent messages as if they were you. Text only, in direct messages."
+	}
 	if k.Sidecar {
 		return k.Title + " encrypts the conversation end to end. It runs in a container of its own and needs a container engine on an amd64 computer."
 	}
@@ -152,7 +207,12 @@ func messengerFields(k messenger.Kind) string {
 	if k.Sidecar {
 		return "link"
 	}
+	if k.Relay {
+		return "relay"
+	}
 	switch k.Name {
+	case messenger.KindGoogleChatPubSub:
+		return "pubsub"
 	case messenger.KindSlack:
 		return "slack"
 	case messenger.KindMatrix:
@@ -172,8 +232,54 @@ func messengerPairHint(k messenger.Kind, name string) string {
 		return "From your own Matrix account, start a direct chat with " + name + ", with encryption off, and send"
 	case messenger.KindSignal:
 		return "From your own Signal account, which must not be the one " + name + " is linked to (Signal has no chat with oneself that a linked device reads: use a number of its own for the agent), open a chat with " + name + " and send"
+	case messenger.KindGoogleChatPubSub:
+		return "In Google Chat, open a direct message with your Chat app (" + name + ") and send"
+	case messenger.KindTeams:
+		return "In Teams, open a chat with the bot of your Azure Bot app (the relay it calls is " + name + ") and send"
+	case messenger.KindGoogleChat:
+		return "In Google Chat, open a direct message with your Chat app (the relay it calls is " + name + ") and send"
+	case messenger.KindSMS:
+		return "From your own phone, send a text message to your Twilio number (the relay it calls is " + name + ") that says"
 	}
 	return "From your own " + k.Title + " account, send " + name
+}
+
+// setUpHere are the kinds the CLI marks as set up from a terminal alone
+// that this app sets up itself: a pairing document or a key file is chosen
+// in the native file picker, never typed or pasted. A kind marked so that is
+// not here is not offered, whatever the CLI adds next.
+var setUpHere = map[string]bool{
+	messenger.KindTeams:            true,
+	messenger.KindGoogleChat:       true,
+	messenger.KindSMS:              true,
+	messenger.KindGoogleChatPubSub: true,
+}
+
+// canSetUp says the card can add a messenger of kind k.
+func canSetUp(k messenger.Kind) bool { return !k.TerminalOnly || setUpHere[k.Name] }
+
+// knownMessengers are the messengers this build's CLI knows, in its order.
+func knownMessengers() []messenger.Kind {
+	var out []messenger.Kind
+	for _, name := range messenger.Names() {
+		if k, ok := messenger.Lookup(name); ok {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
+// offeredMessengers are the kinds of ks the card offers: the ones it can set
+// up. A messenger of another kind that was added in a terminal still shows
+// in the agent's list and is removed from there.
+func offeredMessengers(ks []messenger.Kind) []messenger.Kind {
+	var out []messenger.Kind
+	for _, k := range ks {
+		if canSetUp(k) {
+			out = append(out, k)
+		}
+	}
+	return out
 }
 
 // messengerPolicy is the runner policy's judgement of a messenger kind,
@@ -196,10 +302,9 @@ func (p *PersistentAPI) messengersView(a persistent.Agent, cfg persistent.Config
 		return nil
 	}
 	v := &PersistentMessengersView{Kinds: []PersistentMessengerKindView{}, Messenger: []PersistentMessengerView{}}
-	for _, name := range messenger.Names() {
-		k, _ := messenger.Lookup(name)
-		_, added := persistent.MessengerOf(cfg, name)
-		v.Kinds = append(v.Kinds, PersistentMessengerKindView{Kind: name, Title: k.Title, Account: k.Account, Fields: messengerFields(k), Steps: messengerSteps[name], Note: messengerNote(k), Added: added})
+	for _, k := range offeredMessengers(knownMessengers()) {
+		_, added := persistent.MessengerOf(cfg, k.Name)
+		v.Kinds = append(v.Kinds, PersistentMessengerKindView{Kind: k.Name, Title: k.Title, Account: k.Account, Fields: messengerFields(k), Steps: messengerSteps[k.Name], Note: messengerNote(k), Docs: messengerDocs(k), Added: added})
 	}
 	for _, m := range persistent.Messengers(a, cfg, p.messengerPolicy(home)) {
 		for _, l := range live {
@@ -209,7 +314,7 @@ func (p *PersistentAPI) messengersView(a persistent.Agent, cfg persistent.Config
 		}
 		k, _ := messenger.Lookup(m.Kind)
 		mv := PersistentMessengerView{
-			Kind: m.Kind, Title: m.Title, Account: m.Name, Server: m.Server, Entry: m.Entry, On: m.On,
+			Kind: m.Kind, Title: m.Title, Account: m.Name, Server: m.Server, Relay: k.Relay, Entry: m.Entry, On: m.On,
 			Paired: m.Paired, Pairing: m.Pairing, Connection: m.Connection, Refused: m.Refused,
 			PairHint: messengerPairHint(k, m.Name),
 		}
@@ -301,22 +406,41 @@ func (p *PersistentAPI) messengerCredential(ctx context.Context, k messenger.Kin
 	return strings.TrimSpace(f.Token), nil
 }
 
+// messengerSetUp is the agent and the kind named, once the card can set the
+// kind up: a kind marked terminal-only that the card does not set up is
+// refused, whatever the page sends.
+func (p *PersistentAPI) messengerSetUp(name, kind string) (persistent.Agent, messenger.Kind, error) {
+	a, err := p.messengerAgent(name)
+	if err != nil {
+		return a, messenger.Kind{}, err
+	}
+	k, err := messengerKind(kind)
+	if err != nil {
+		return a, k, err
+	}
+	if !canSetUp(k) {
+		return a, k, fmt.Errorf("%s is set up from a terminal: agentry agent messenger add %s %s", k.Title, a.Name, k.Name)
+	}
+	return a, k, nil
+}
+
 // AddMessenger adds a messenger account to the agent, or sets its credential
 // again. The credential is checked with its service, kept in the system
 // keychain and never sent back; the roster entry, on, asks first as any
 // widening does, and a refused or failed change puts the keychain back as it
-// was. One account reaches one agent.
+// was. One account reaches one agent. A kind set up from a file has its own
+// call (AddRelayMessenger, AddPubSubMessenger), so that a key never passes
+// through a form.
 func (p *PersistentAPI) AddMessenger(name string, f PersistentMessengerForm) (*PersistentAgentView, error) {
-	a, err := p.messengerAgent(name)
+	a, k, err := p.messengerSetUp(name, f.Kind)
 	if err != nil {
 		return nil, err
 	}
-	k, err := messengerKind(f.Kind)
-	if err != nil {
-		return nil, err
-	}
-	if k.Sidecar {
+	switch messengerFields(k) {
+	case "link":
 		return nil, fmt.Errorf("%s takes no credential: link a device to the agent's %s account instead", k.Title, k.Title)
+	case "relay", "pubsub":
+		return nil, fmt.Errorf("%s is set up from a file: choose it with the file chooser, never paste it", k.Title)
 	}
 	home, err := p.home()
 	if err != nil {
@@ -341,11 +465,25 @@ func (p *PersistentAPI) AddMessenger(name string, f PersistentMessengerForm) (*P
 	if err != nil {
 		return nil, err
 	}
+	return p.keepMessenger(ctx, a, k, home, token, server)
+}
+
+// keepMessenger checks the credential, asks the service about it and keeps
+// it for the agent: the keychain first, then the roster entry, which asks
+// for agreement. Whatever goes wrong puts the keychain back as it was. The
+// credential is never in an error it returns.
+func (p *PersistentAPI) keepMessenger(ctx context.Context, a persistent.Agent, k messenger.Kind, home, token, server string) (*PersistentAgentView, error) {
 	if token == "" {
 		return nil, errors.New("the credential is empty: nothing was kept")
 	}
 	if err := messenger.CheckCredentialShape(k.Name, token); err != nil {
 		return nil, err
+	}
+	if k.Relay {
+		var err error
+		if server, err = messenger.RelayServer(token); err != nil {
+			return nil, err
+		}
 	}
 	if err := persistent.CheckSecretValue(token); err != nil {
 		return nil, err
@@ -372,7 +510,125 @@ func (p *PersistentAPI) AddMessenger(name string, f PersistentMessengerForm) (*P
 		}
 		return nil, err
 	}
-	return p.Get(name)
+	if k.Relay {
+		// A pairing that no longer belongs to the account's device is not
+		// kept: its token would only be refused.
+		if c, err := persistent.LoadConfig(home, a.Name); err == nil {
+			if acct, ok := persistent.MessengerOf(c, k.Name); ok && acct.Peer == nil {
+				_ = keys.Delete(persistent.MessengerBindingAccount(a.Name, k.Name))
+			}
+		}
+	}
+	return p.Get(a.Name)
+}
+
+// pickMessengerDocument opens the native picker for the file a kind is set
+// up from; "" is a cancel.
+func (p *PersistentAPI) pickMessengerDocument(k messenger.Kind) (string, error) {
+	if p.pickMessengerFile != nil {
+		return p.pickMessengerFile(k)
+	}
+	if k.Relay {
+		return nativeOpenFile(p.app.ctx, pickOptions{
+			Title:   "Choose the pairing document your relay made for this computer",
+			Filters: []fileFilter{{Name: "Pairing document (.json)", Pattern: "*.json"}},
+		})
+	}
+	return nativeOpenFile(p.app.ctx, pickOptions{
+		Title:   "Choose the service account's key file",
+		Filters: []fileFilter{{Name: "Service account key (.json)", Pattern: "*.json"}},
+	})
+}
+
+// readMessengerFile is the file the person chose, as a document the CLI
+// keeps: at most persistent.MaxSecretBytes, a regular file, read here and
+// never sent to the page. what names it in the refusal, which never carries
+// the file's text.
+func readMessengerFile(path, what string) (string, error) {
+	b, ok := readRegular(path, persistent.MaxSecretBytes)
+	if !ok {
+		return "", fmt.Errorf("that is not %s: choose the .json file, at most %d KiB", what, persistent.MaxSecretBytes>>10)
+	}
+	return string(b), nil
+}
+
+// AddRelayMessenger adds a Teams, Google Chat or SMS messenger that reaches
+// the agent through the person's own relay. It opens the native picker for
+// the pairing document the relay's device command made, reads the file here
+// and signs in to the relay with it, which checks the relay's public key
+// before the relay is sent anything. The document is a secret (it holds this
+// computer's key): it goes to the keychain as the CLI keeps it and never to
+// the page. A cancel changes nothing.
+func (p *PersistentAPI) AddRelayMessenger(name, kind string) (*PersistentAgentView, error) {
+	a, k, err := p.messengerSetUp(name, kind)
+	if err != nil {
+		return nil, err
+	}
+	if !k.Relay {
+		return nil, fmt.Errorf("%s does not go through a relay", k.Title)
+	}
+	home, err := p.home()
+	if err != nil {
+		return nil, err
+	}
+	if ok, why := p.messengerPolicy(home)(k.Name); !ok {
+		return nil, fmt.Errorf("%s: %s", k.Title, why)
+	}
+	path, err := p.pickMessengerDocument(k)
+	if err != nil {
+		return nil, err
+	}
+	if path == "" {
+		return p.Get(name)
+	}
+	raw, err := readMessengerFile(path, "a pairing document")
+	if err != nil {
+		return nil, err
+	}
+	var doc bytes.Buffer
+	if err := json.Compact(&doc, bytes.TrimSpace([]byte(raw))); err != nil {
+		return nil, errors.New("that is not a pairing document: it is the JSON the relay's device command prints")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	return p.keepMessenger(ctx, a, k, home, doc.String(), "")
+}
+
+// AddPubSubMessenger adds Google Chat through the person's own Chat app and
+// Pub/Sub subscription, with no relay. subscription is typed
+// (projects/<project>/subscriptions/<name>); the service account's key file
+// is chosen in the native picker, read here and kept in the keychain with the
+// subscription's name, never sent to the page. A cancel changes nothing.
+func (p *PersistentAPI) AddPubSubMessenger(name, subscription string) (*PersistentAgentView, error) {
+	a, k, err := p.messengerSetUp(name, messenger.KindGoogleChatPubSub)
+	if err != nil {
+		return nil, err
+	}
+	home, err := p.home()
+	if err != nil {
+		return nil, err
+	}
+	if ok, why := p.messengerPolicy(home)(k.Name); !ok {
+		return nil, fmt.Errorf("%s: %s", k.Title, why)
+	}
+	path, err := p.pickMessengerDocument(k)
+	if err != nil {
+		return nil, err
+	}
+	if path == "" {
+		return p.Get(name)
+	}
+	raw, err := readMessengerFile(path, "a service account's key file")
+	if err != nil {
+		return nil, err
+	}
+	token, err := messenger.NewPubSubCredential(raw, subscription)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	return p.keepMessenger(ctx, a, k, home, token, "")
 }
 
 // PairMessenger opens a pairing: a code the person sends from their own
@@ -400,6 +656,9 @@ func (p *PersistentAPI) PairMessenger(name, kind string) (*PersistentPairingView
 	if !ok {
 		return nil, fmt.Errorf("the %s has no %s messenger: add it first", a.Title, k.Title)
 	}
+	if k.Relay {
+		return p.relayPairing(a, k, acct, home)
+	}
 	code, pairing, err := persistent.NewPairingCode(time.Now().UTC())
 	if err != nil {
 		return nil, err
@@ -409,6 +668,33 @@ func (p *PersistentAPI) PairMessenger(name, kind string) (*PersistentPairingView
 	}
 	p.stateChanged(a.Name)
 	return &PersistentPairingView{Code: persistent.FormatPairingCode(code), Until: pairing.Until.Format(time.RFC3339), Hint: messengerPairHint(k, acct.Name)}, nil
+}
+
+// requestPairOffer asks the running agent's messenger of a relay kind for
+// the code its relay makes.
+func (p *PersistentAPI) requestPairOffer(ctx context.Context, home, agent, kind string) (persistent.PairOffer, error) {
+	if p.pairOffer != nil {
+		return p.pairOffer(ctx, home, agent, kind)
+	}
+	return persistent.RequestPairOffer(ctx, home, agent, kind)
+}
+
+// relayPairing is the code the relay makes for a kind that pairs through
+// one. The agent's messenger asks its relay, so the agent must run and be
+// connected to it. The code is returned as the relay gave it: this app makes
+// none of its own, and keeps none.
+func (p *PersistentAPI) relayPairing(a persistent.Agent, k messenger.Kind, acct persistent.MessengerAccount, home string) (*PersistentPairingView, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	offer, err := p.requestPairOffer(ctx, home, a.Name, k.Name)
+	if err != nil {
+		return nil, fmt.Errorf("the %s's %s messenger gave no code: %w (it must be running and connected to its relay: start the %s first)", a.Title, k.Title, err, a.Title)
+	}
+	until := time.Unix(offer.Until, 0).UTC()
+	if offer.Until == 0 {
+		until = time.Now().UTC().Add(persistent.PairingValidFor)
+	}
+	return &PersistentPairingView{Code: offer.Code, Until: until.Format(time.RFC3339), Hint: messengerPairHint(k, acct.Name)}, nil
 }
 
 // TestMessenger asks the service whether it takes the kept credential and
@@ -445,6 +731,20 @@ func (p *PersistentAPI) TestMessenger(name, kind string) (string, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
+	if k.Relay {
+		// The relay holds the pairing for the running agent, and a second
+		// connection that held its token would take it: the device signs in,
+		// which checks the relay's key and the device's own, and nothing is
+		// sent.
+		ready, err := messenger.Check(ctx, messenger.Credential{Kind: k.Name, Token: token, Server: acct.Server}, p.messengerAPI)
+		if err != nil {
+			return "", fmt.Errorf("the relay did not take the device: %w", err)
+		}
+		if ready.Account != acct.Account {
+			return "", fmt.Errorf("the pairing document kept in %s is another device's: add it again", persistent.KeptIn)
+		}
+		return "The relay proved itself with the key you paired and took the device. No test message is sent: the relay holds the pairing for the running agent. Write to the agent from " + k.Title + " to try it.", nil
+	}
 	cred := messenger.Credential{Kind: k.Name, Token: token, Server: acct.Server}
 	api := p.messengerAPI
 	ready, err := messenger.Check(ctx, cred, api)
@@ -469,13 +769,19 @@ func (p *PersistentAPI) TestMessenger(name, kind string) (string, error) {
 }
 
 // RemoveMessenger takes a messenger away from the agent, then its credential
-// out of the keychain. The account itself is still the person's on the
-// service.
+// out of the keychain. A relay's messenger also has the relay told that the
+// pairing is over, while the binding token that proves it is still held, and
+// then its binding token deleted too (the keychain account
+// messenger:<agent>:<kind>:binding). A relay that cannot be told does not
+// stop the removal: the view's Note says so. The account itself is still the
+// person's on the service.
 func (p *PersistentAPI) RemoveMessenger(name, kind string) (*PersistentAgentView, error) {
 	a, err := p.messengerAgent(name)
 	if err != nil {
 		return nil, err
 	}
+	// Any kind this build knows is removed, offered here or not: one added
+	// in a terminal is removed on the card.
 	k, err := messengerKind(kind)
 	if err != nil {
 		return nil, err
@@ -483,8 +789,20 @@ func (p *PersistentAPI) RemoveMessenger(name, kind string) (*PersistentAgentView
 	if err := p.configure(a, persistent.Change{RemoveMessenger: k.Name}); err != nil {
 		return nil, err
 	}
-	if err := p.secretStore().Delete(persistent.MessengerKeychainAccount(a.Name, k.Name)); err != nil {
+	// The relay is told while the keychain still holds what proves the
+	// pairing, and what is kept is deleted whether it was told or not.
+	note := ""
+	if k.Relay {
+		note = p.unbindAtRelay(a.Name, k)
+	}
+	keys := p.secretStore()
+	if err := keys.Delete(persistent.MessengerKeychainAccount(a.Name, k.Name)); err != nil {
 		return nil, err
+	}
+	if k.Relay {
+		if err := keys.Delete(persistent.MessengerBindingAccount(a.Name, k.Name)); err != nil {
+			return nil, err
+		}
 	}
 	if k.Sidecar {
 		// The linked device's keys are on a volume of the container engine;
@@ -497,7 +815,61 @@ func (p *PersistentAPI) RemoveMessenger(name, kind string) (*PersistentAgentView
 			return nil, fmt.Errorf("%s was removed from the agent, but the device's keys are still on the container engine (%w): remove the agent's volumes named %s* there", k.Title, err, persistent.SignalVolumePrefix(home, a.Name))
 		}
 	}
-	return p.Get(name)
+	v, err := p.Get(name)
+	if err == nil && v.Messengers != nil {
+		v.Messengers.Note = note
+	}
+	return v, err
+}
+
+// unbindAtRelay tells a relay that the device's pairing is over, with the
+// binding token the keychain holds. It returns why the relay was not told,
+// in words that carry neither the document nor the token, or "" when it was
+// told or there was no pairing to end.
+func (p *PersistentAPI) unbindAtRelay(agent string, k messenger.Kind) string {
+	keys := p.secretStore()
+	doc, err := keys.Get(persistent.MessengerKeychainAccount(agent, k.Name))
+	if err != nil || doc == "" {
+		return ""
+	}
+	b := persistent.LoadMessengerBinding(keys, agent, k.Name)
+	if b == nil {
+		return ""
+	}
+	pairing, err := messenger.ParseRelayCredential(doc)
+	if err != nil {
+		return "the relay could not be told the pairing is over (the pairing document is not readable): the pairing stays there until it expires, or until you take this device out of the relay's devices list."
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := messenger.Unbind(ctx, messenger.Credential{Kind: k.Name, Token: doc, Server: pairing.RelayURL}, messenger.Binding{ID: b.ID, Token: b.Token}, p.messengerAPI); err != nil {
+		why := withoutSecrets(err.Error(), doc, pairing.PrivateKey, b.Token)
+		return "the relay could not be told the pairing is over (" + why + "): the pairing stays there until it expires, or until you take this device out of the relay's devices list."
+	}
+	return ""
+}
+
+// withoutSecrets is text fit to show, cut short, with every secret taken out
+// of it and any control character too.
+func withoutSecrets(text string, secrets ...string) string {
+	for _, s := range secrets {
+		if s != "" {
+			text = strings.ReplaceAll(text, s, "(withheld)")
+		}
+	}
+	text = strings.Map(func(r rune) rune {
+		switch {
+		case r == '\n' || r == '\t':
+			return ' '
+		case unicode.IsControl(r) || unicode.Is(unicode.Cf, r):
+			return -1
+		}
+		return r
+	}, strings.ToValidUTF8(text, "?"))
+	if r := []rune(text); len(r) > 200 {
+		text = string(r[:200]) + "…"
+	}
+	return text
 }
 
 // removeOtherSignalStores removes the agent's Signal stores but keep's ("" keeps
