@@ -79,8 +79,8 @@ github.com/aymanbagabas/go-osc52/v2 v2.0.1 h1:HwpRHbFMcZLEVr42D4p7XBqjyuxQH5SMiE
 github.com/aymanbagabas/go-osc52/v2 v2.0.1/go.mod h1:uYgXzlJ7ZpABp8OJ+exZzJJhRNQ2ASbcXHWsFqH8hp8=
 github.com/blaktron/agentry v0.7.22 h1:uYXJgn4QRrpmvhHRBI4XfbdGOco0eIqeZ05vhlmw2H0=
 github.com/blaktron/agentry v0.7.22/go.mod h1:KMAmRXzF+IkbuC6iSIY53Z4P+90QJLUERC1Hma55tjU=
-github.com/blaktron/agentry-cli v0.7.76 h1:xEgE+Xk9mqNiqeq2+d3LE9Xc6m+f8W5B+IXNspUc6Gc=
-github.com/blaktron/agentry-cli v0.7.76/go.mod h1:3fMQ69VJdNhGdLFstiTb8Lt4+KPfZCrIrQ0oEOuKf60=
+github.com/blaktron/agentry-cli v0.7.77 h1:YEaVjKnqcdAlJun+vUCyWT6O00xl9pqkcPDsepMc2p0=
+github.com/blaktron/agentry-cli v0.7.77/go.mod h1:3fMQ69VJdNhGdLFstiTb8Lt4+KPfZCrIrQ0oEOuKf60=
 github.com/bmatcuk/doublestar v1.1.1/go.mod h1:UD6OnuiIn0yFxxA2le/rnRU1G4RaI4UvFv1sNto9p6w=
 github.com/boombuler/barcode v1.2.0 h1:tR9VecMgZeB1WXViNr9Xz4VTEcteFY0kZ6cbTfNx6nU=
 github.com/boombuler/barcode v1.2.0/go.mod h1:paBWMcWSl3LHKBqUq+rly7CNSldXjb2rDl3JlRe0mD8=
