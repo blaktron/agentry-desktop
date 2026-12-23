@@ -39,6 +39,8 @@ var (
 	relayBuildOnce sync.Once
 	relayBinary    string
 	relayBuildErr  error
+	// relayBuildDir is removed when the tests end (TestMain).
+	relayBuildDir string
 )
 
 // builtRelay is the relay program, built once from the pinned core.
@@ -55,6 +57,7 @@ func builtRelay(t *testing.T) string {
 			relayBuildErr = err
 			return
 		}
+		relayBuildDir = dir
 		relayBinary = filepath.Join(dir, "messenger-relay")
 		build := exec.Command("go", "build", "-o", relayBinary, "./cmd/messenger-relay")
 		build.Dir = strings.TrimSpace(string(out))
@@ -254,14 +257,24 @@ func TestTheCardOffersOnlyKindsItCanSetUp(t *testing.T) {
 // any kind to a bound method; one marked terminal-only that this app does
 // not set up is refused and keeps nothing.
 func TestAKindWithoutSetUpHereIsRefusedWhateverThePageSends(t *testing.T) {
+	relay := startTestRelay(t, "laptop")
 	rig, _, keys := newMessengerRig(t)
+	rig.p.messengerAPI = relay.api()
 	delete(setUpHere, "sms")
 	t.Cleanup(func() { setUpHere["sms"] = true })
-	pickFileAt(rig, writeChosen(t, "doc.json", `{}`))
+	// A document the relay would take: only the gate can refuse it.
+	picks := 0
+	rig.p.pickMessengerFile = func(messenger.Kind) (string, error) {
+		picks++
+		return writeChosen(t, "pairing.json", relay.docs["laptop"]), nil
+	}
 	if _, err := rig.p.AddRelayMessenger("assistant", "sms"); err == nil || !strings.Contains(err.Error(), "terminal") {
 		t.Fatalf("a kind without set-up here was added: %v", err)
 	}
-	if _, err := rig.p.AddMessenger("assistant", PersistentMessengerForm{Kind: "sms", Token: "x"}); err == nil {
+	if picks != 0 {
+		t.Fatal("the picker opened for a kind this app does not set up")
+	}
+	if _, err := rig.p.AddMessenger("assistant", PersistentMessengerForm{Kind: "sms", Token: strings.TrimSpace(relay.docs["laptop"])}); err == nil {
 		t.Fatal("a kind without set-up here took a token")
 	}
 	v, _ := rig.p.Get("assistant")
@@ -272,6 +285,22 @@ func TestAKindWithoutSetUpHereIsRefusedWhateverThePageSends(t *testing.T) {
 	}
 	if _, err := keys.Get(persistent.MessengerKeychainAccount("assistant", "sms")); err == nil {
 		t.Fatal("something was kept")
+	}
+	cfg, _ := persistent.LoadConfig(rig.home, "assistant")
+	if _, ok := persistent.MessengerOf(cfg, "sms"); ok {
+		t.Fatal("the config has it")
+	}
+}
+
+// A kind that does not go through a relay is refused by the relay's call
+// before the picker opens.
+func TestTheRelayCallRefusesAKindWithoutARelay(t *testing.T) {
+	rig, _, _ := newMessengerRig(t)
+	picks := 0
+	rig.p.pickMessengerFile = func(messenger.Kind) (string, error) { picks++; return "", nil }
+	_, err := rig.p.AddRelayMessenger("assistant", "googlechat-pubsub")
+	if err == nil || !strings.Contains(err.Error(), "does not go through a relay") || picks != 0 {
+		t.Fatalf("%v, picks %d", err, picks)
 	}
 }
 
@@ -296,8 +325,8 @@ func TestARelayMessengerIsSetUpFromAChosenFile(t *testing.T) {
 	// The picker is cancelled: nothing changes.
 	pickFileAt(rig, "")
 	v, err := rig.p.AddRelayMessenger("assistant", "sms")
-	if err != nil || messengerOf(v, "sms") != nil {
-		t.Fatalf("a cancelled picker: %v, %+v", err, messengerOf(v, "sms"))
+	if err != nil || v != nil {
+		t.Fatalf("a cancelled picker: %v, %+v: it is no view and no error, so the card says nothing was saved", err, v)
 	}
 
 	// A file that is not a pairing document: refused in words that carry
@@ -439,11 +468,24 @@ func TestARelayCodeIsShownAsTheRelayGaveIt(t *testing.T) {
 
 	// The agent is not running.
 	rig.p.pairOffer = func(_ context.Context, _, _, _ string) (persistent.PairOffer, error) {
-		return persistent.PairOffer{}, errors.New("the agent is not running")
+		return persistent.PairOffer{}, errors.New("no answer")
 	}
 	_, err := rig.p.PairMessenger("assistant", "sms")
-	if err == nil || !strings.Contains(err.Error(), "running") {
+	if err == nil || !strings.HasPrefix(err.Error(), "Start the Assistant first. Your relay gives a code only while the agent is running.") {
 		t.Fatalf("a code with no agent running: %v", err)
+	}
+	// Running, but its messenger is not connected to the relay: another message.
+	owner, oerr := persistent.Acquire(rig.home, "assistant", persistent.ClientCLI)
+	if oerr != nil {
+		t.Fatal(oerr)
+	}
+	rig.p.pairOffer = func(_ context.Context, _, _, _ string) (persistent.PairOffer, error) {
+		return persistent.PairOffer{}, errors.New("the messenger is not connected to its relay yet")
+	}
+	_, err = rig.p.PairMessenger("assistant", "sms")
+	owner.Release()
+	if err == nil || strings.Contains(err.Error(), "Start the Assistant first") || !strings.Contains(err.Error(), "is running, but") || !strings.Contains(err.Error(), "not connected to its relay yet") {
+		t.Fatalf("a code while running but not connected: %v", err)
 	}
 
 	// The relay's own text, as it came: lower case, its own grouping.
@@ -682,8 +724,8 @@ func TestGoogleChatOverPubSubIsSetUpFromAKeyFile(t *testing.T) {
 	}
 	// A cancel changes nothing.
 	pickFileAt(rig, "")
-	if v, err := rig.p.AddPubSubMessenger("assistant", sub); err != nil || messengerOf(v, "googlechat-pubsub") != nil {
-		t.Fatalf("a cancelled picker: %v", err)
+	if v, err := rig.p.AddPubSubMessenger("assistant", sub); err != nil || v != nil {
+		t.Fatalf("a cancelled picker: %v, %+v", err, v)
 	}
 
 	pickFileAt(rig, writeChosen(t, "key.json", string(keyFile)))

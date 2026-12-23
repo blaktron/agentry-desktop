@@ -17,6 +17,8 @@ import { join } from "node:path";
 export const NULLABLE = new Set([
   "buildapi.Install",
   "buildapi.ReviewLocally",
+  "persistentapi.AddPubSubMessenger",
+  "persistentapi.AddRelayMessenger",
   "runapi.InFlight",
   "scheduleapi.HostedOffer",
   "scheduleapi.InstallCLI",

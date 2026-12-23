@@ -24,15 +24,20 @@ export function FileMessenger({ agent, kind, busy, act, onDone, onBack }: {
   // The refusal is said here too, beside the button: the page's own error line
   // is at the top of a long Configuration, out of sight from this form.
   const [refused, setRefused] = useState("");
+  const [cancelled, setCancelled] = useState(false);
   const subId = useId();
   const pubsub = kind.fields === "pubsub";
   const typed = subscription.trim();
   const ready = !pubsub || subscriptionOK(subscription);
   const choose = () => {
     setRefused("");
+    setCancelled(false);
     void act(async () => {
       try {
-        return await (pubsub ? PersistentAPI.AddPubSubMessenger(agent.name, typed) : PersistentAPI.AddRelayMessenger(agent.name, kind.kind));
+        const v = await (pubsub ? PersistentAPI.AddPubSubMessenger(agent.name, typed) : PersistentAPI.AddRelayMessenger(agent.name, kind.kind));
+        // No view: the file chooser was closed without a file, and nothing changed.
+        if (!v) setCancelled(true);
+        return v;
       } catch (e) {
         setRefused(String(e).replace(/^Error:\s*/, ""));
         throw e;
@@ -52,14 +57,13 @@ export function FileMessenger({ agent, kind, busy, act, onDone, onBack }: {
       <p className="small muted">{kind.note} Only the account you pair reaches the agent. Anything it asks your agreement to waits for you in Agentry.</p>
       {pubsub && (
         <Field label="Subscription" hint="Its full name, such as projects/my-project/subscriptions/chat-events." htmlFor={subId}>
-          <Input id={subId} value={subscription} autoComplete="off" spellCheck={false} aria-invalid={typed !== "" && !ready} onChange={(e) => setSubscription(e.target.value)} />
+          <Input id={subId} type="text" value={subscription} autoComplete="off" spellCheck={false} aria-invalid={typed !== "" && !ready} onChange={(e) => setSubscription(e.target.value)} />
         </Field>
       )}
       <Notice tone="info">
-        {pubsub
-          ? "Choosing the key file adds the messenger, after you agree, in a dialog, to what Google Chat carries. The file is read on this computer and kept in your system keychain, never shown again."
-          : `Choosing the file adds the messenger, after you agree, in a dialog, to what ${kind.title} carries. The file is read on this computer and kept in your system keychain, never shown again.`}
+        A dialog asks you to agree to what {kind.title} carries first. Then the contents of the file are saved in your system keychain and never shown again. The file itself stays where it is: once the messenger works, you can delete it.
       </Notice>
+      {cancelled && <p className="small muted" role="status">No file was chosen. Nothing was saved.</p>}
       {refused && <Notice tone="warn">{refused}</Notice>}
       <div className="row gap">
         <Button variant="primary" disabled={busy || !ready} onClick={choose}>

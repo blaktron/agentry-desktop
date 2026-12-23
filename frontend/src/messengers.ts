@@ -97,7 +97,7 @@ export function addTitle(k: Pick<app.PersistentMessengerKindView, "title" | "add
 /** What a messenger's remove says it keeps: the account on the service. */
 export function removeWords(m: Pick<app.PersistentMessengerView, "title" | "kind"> & { relay?: boolean }, account: string): string {
   if (m.kind === "signal") return SIGNAL_REMOVE_WORDS;
-  if (m.relay) return `This removes ${m.title} from the agent, tells your relay the pairing is over, and deletes the pairing document and the pairing's token from your system keychain. The device stays in your relay's devices list until you take it out and reload the relay.`;
+  if (m.relay) return `This removes ${m.title} from the agent and deletes the pairing document and the pairing's token from your system keychain. If your account is paired, your relay is told the pairing is over first. The device stays in your relay's devices list until you take it out and reload the relay.`;
   if (m.kind === "googlechat-pubsub") return `This removes ${m.title} from the agent and its key and subscription from your system keychain. The Chat app and the service account's key are still yours in your Google Cloud project: delete them there if you no longer want them.`;
   return `This removes ${m.title} from the agent and its credential from your system keychain. The ${account} itself is still yours on ${m.title}: delete it there if you no longer want it.`;
 }

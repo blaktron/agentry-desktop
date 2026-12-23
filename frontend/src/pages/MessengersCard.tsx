@@ -130,15 +130,15 @@ function MessengerItem({ agent, m, line, busy, act, onError, onNote, manage }: {
       {m.refused && <p className="small" role="status">{m.refused}</p>}
       {manage && m.on && !m.paired && !pairing && (
         <div className="config-card-failed">
-          <span className="small">{pairingLine(m, now)}</span>
+          <span className="small">{pairingLine(m, now)}{m.relay && agent.state !== "running" ? `. Start ${agent.displayName || `the ${agent.title}`} first: your relay gives a code only while the agent runs.` : ""}</span>
           <Button variant="ghost" className="small" disabled={busy} onClick={() => void pair()}>Show a code</Button>
         </div>
       )}
       {pairing && (
         <div className="config-card-confirm small" data-pairing-code>
           <p>{pairing.hint}:</p>
-          {codeSource(m) && <p className="muted">{codeSource(m)}</p>}
           <p className="mono" style={{ fontSize: "1.4em", letterSpacing: "0.1em" }} aria-label={`The code is ${pairing.code.split("").join(" ")}`}>{pairing.code}</p>
+          {codeSource(m) && <p className="muted">{codeSource(m)}</p>}
           <p className="muted" role="status">{left ? `It works for ${left}. Only the account that sends it reaches the agent; the agent must be running to take it.` : "It has ended. Show a new one."}</p>
           <div className="row" style={{ justifyContent: "flex-end" }}>
             {!left && <Button disabled={busy} onClick={() => void pair()}>Show a new code</Button>}

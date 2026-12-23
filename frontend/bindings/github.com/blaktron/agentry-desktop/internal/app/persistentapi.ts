@@ -84,11 +84,12 @@ export function AddMessenger(name: string, f: $models.PersistentMessengerForm): 
  * Pub/Sub subscription, with no relay. subscription is typed
  * (projects/<project>/subscriptions/<name>); the service account's key file
  * is chosen in the native picker, read here and kept in the keychain with the
- * subscription's name, never sent to the page. A cancel changes nothing.
+ * subscription's name, never sent to the page. A cancel changes nothing and
+ * returns no view.
  */
-export function AddPubSubMessenger(name: string, subscription: string): $CancellablePromise<$models.PersistentAgentView> {
+export function AddPubSubMessenger(name: string, subscription: string): $CancellablePromise<$models.PersistentAgentView | null> {
     return $Call.ByName("github.com/blaktron/agentry-desktop/internal/app.PersistentAPI.AddPubSubMessenger", name, subscription).then(($result: any) => {
-        return $$createType1($result)!;
+        return $$createType1($result);
     });
 }
 
@@ -99,11 +100,11 @@ export function AddPubSubMessenger(name: string, subscription: string): $Cancell
  * and signs in to the relay with it, which checks the relay's public key
  * before the relay is sent anything. The document is a secret (it holds this
  * computer's key): it goes to the keychain as the CLI keeps it and never to
- * the page. A cancel changes nothing.
+ * the page. A cancel changes nothing and returns no view.
  */
-export function AddRelayMessenger(name: string, kind: string): $CancellablePromise<$models.PersistentAgentView> {
+export function AddRelayMessenger(name: string, kind: string): $CancellablePromise<$models.PersistentAgentView | null> {
     return $Call.ByName("github.com/blaktron/agentry-desktop/internal/app.PersistentAPI.AddRelayMessenger", name, kind).then(($result: any) => {
-        return $$createType1($result)!;
+        return $$createType1($result);
     });
 }
 
