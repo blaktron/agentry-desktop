@@ -983,6 +983,10 @@ const harnessAssistant = {
       { kind: "slack", title: "Slack", account: "app", fields: "slack", added: true, note: "Slack does not encrypt a bot's conversation end to end, so it can read this one.", steps: ["Show the app manifest below, and create an app from it.", "Paste both tokens here."] },
       { kind: "matrix", title: "Matrix", account: "account", fields: "matrix", added: false, note: "Matrix does not encrypt a bot's conversation end to end, so it can read this one.", steps: ["Make an account for the agent.", "Give its homeserver, user id and password."] },
       { kind: "signal", title: "Signal", account: "linked device", fields: "link", added: false, note: "Signal encrypts the conversation end to end. It runs in a container of its own and needs a container engine on an amd64 computer.", steps: ["Make a Signal account for the agent, on a spare number, and keep a phone signed in to it. Use an account of its own, not yours: a linked device does not read a chat with yourself.", "Choose Link a device. Agentry shows a code and waits for the phone for five minutes.", "On the phone signed in to the agent's account, open Signal, then Settings, Linked devices, Link new device, and scan the code. Or open the link under it on that phone."] },
+      { kind: "teams", title: "Microsoft Teams", account: "relay device", fields: "relay", added: false, docs: "https://docs.secureagentry.net/agentry/messenger-relay/", note: "Microsoft Teams messages pass through the relay you run. The relay and the service can read them, and none of it is encrypted end to end; the relay keeps none. Whoever holds the relay's key can also send the agent messages as if they were you. Text only, in direct messages.", steps: ["Run the messenger relay at an address of your own, with an Azure Bot app for Teams. The page linked below says how.", "Make a pairing document for this computer with the relay's device command, add the device to the relay and save the document to a file.", "Choose that file here. Agentry checks the relay's public key before it sends the relay anything, and keeps the document in your system keychain."] },
+      { kind: "googlechat", title: "Google Chat (through your relay)", account: "relay device", fields: "relay", added: false, docs: "https://docs.secureagentry.net/agentry/messenger-relay/", note: "Google Chat (through your relay) messages pass through the relay you run. The relay and the service can read them, and none of it is encrypted end to end; the relay keeps none. Whoever holds the relay's key can also send the agent messages as if they were you. Text only, in direct messages.", steps: ["Run the messenger relay at an address of your own, with a Chat app in your Google Cloud project. The page linked below says how.", "Make a pairing document for this computer with the relay's device command, add the device to the relay and save the document to a file.", "Choose that file here. Agentry checks the relay's public key before it sends the relay anything, and keeps the document in your system keychain."] },
+      { kind: "sms", title: "SMS", account: "relay device", fields: "relay", added: false, docs: "https://docs.secureagentry.net/agentry/messenger-relay/", note: "SMS messages pass through the relay you run. The relay and the service can read them, and none of it is encrypted end to end; the relay keeps none. Whoever holds the relay's key can also send the agent messages as if they were you. Text only, in direct messages.", steps: ["Run the messenger relay at an address of your own, with a Twilio number. The page linked below says how.", "Make a pairing document for this computer with the relay's device command, add the device to the relay and save the document to a file.", "Choose that file here. Agentry checks the relay's public key before it sends the relay anything, and keeps the document in your system keychain."] },
+      { kind: "googlechat-pubsub", title: "Google Chat (own app, Pub/Sub)", account: "Chat app", fields: "pubsub", added: false, docs: "https://docs.secureagentry.net/agentry/messenger-googlechat-pubsub/", note: "Google carries these messages from your own Chat app through a Pub/Sub subscription of your project, and can read them. Anyone who may publish to that topic can also send the agent messages as if they were you. Text only, in direct messages.", steps: ["In your Google Cloud project, make a Chat app that publishes to a Pub/Sub topic, a pull subscription of that topic, and a service account with the Pub/Sub Subscriber role on the subscription.", "Download a JSON key for the service account.", "Type the subscription's name, as projects/<project>/subscriptions/<name>, and choose the key file."] },
     ],
     messengers: [
       { kind: "telegram", title: "Telegram", account: "@sandra_helper_bot", entry: "messenger:telegram", on: true, paired: true, pairedAt: "2026-12-19T18:00:00Z", pairing: false, connection: "connected", state: "Connected", tone: "on", pairHint: "From your own Telegram account, send @sandra_helper_bot" },
@@ -1082,6 +1086,33 @@ const harnessMain = {
   lifetime: { segments: 1, inputTokens: 0, outputTokens: 0, totalTokens: 1204, userTurns: 2, toolCalls: 3 },
   volumes: { session: "agentry-persistent-main-session", data: "agentry-persistent-main-data" },
 };
+
+// The relay kinds' states: #relay-empty has no messenger yet, #relay-connected
+// has one of each kind paired and connected, #relay-error refuses what the
+// relay or the key file refuses, and #relay-notrunning has no running agent to
+// ask the relay for a code. Dummy names and no secret.
+const relayKinds = new Set(["teams", "googlechat", "sms"]);
+const relayMessenger = (kind: string, title: string, account: string, hint: string, over: Record<string, unknown> = {}) => ({
+  kind, title, account, entry: `messenger:${kind}`, relay: relayKinds.has(kind), on: true, paired: false, pairing: false, state: "Not paired: nobody can reach the agent yet", tone: "attention", pairHint: hint, ...over,
+});
+const relayHints = {
+  teams: "In Teams, open a chat with the bot of your Azure Bot app (the relay it calls is device laptop on relay.example.test) and send",
+  googlechat: "In Google Chat, open a direct message with your Chat app (the relay it calls is device laptop on relay.example.test) and send",
+  sms: "From your own phone, send a text message to your Twilio number (the relay it calls is device laptop on relay.example.test) that says",
+  "googlechat-pubsub": "In Google Chat, open a direct message with your Chat app (chat-app@home-project.iam.gserviceaccount.com) and send",
+};
+const relayConnected = [
+  relayMessenger("teams", "Microsoft Teams", "device laptop on relay.example.test", relayHints.teams, { paired: true, pairedAt: "2026-12-22T18:00:00Z", connection: "connected", state: "Connected", tone: "on" }),
+  relayMessenger("googlechat", "Google Chat (through your relay)", "device laptop on relay.example.test", relayHints.googlechat, { paired: true, pairedAt: "2026-12-22T18:00:00Z", connection: "connected", state: "Connected", tone: "on" }),
+  relayMessenger("sms", "SMS", "device laptop on relay.example.test", relayHints.sms, { paired: true, pairedAt: "2026-12-22T18:00:00Z", connection: "connected", state: "Connected", tone: "on" }),
+  relayMessenger("googlechat-pubsub", "Google Chat (own app, Pub/Sub)", "chat-app@home-project.iam.gserviceaccount.com", relayHints["googlechat-pubsub"], { paired: true, pairedAt: "2026-12-22T18:00:00Z", connection: "connected", state: "Connected", tone: "on" }),
+];
+if (homeHash.startsWith("#relay-")) {
+  harnessAssistant.messengers.messengers = (homeHash === "#relay-connected" ? relayConnected : []) as never;
+  for (const m of relayConnected) {
+    if (homeHash === "#relay-connected") harnessAssistant.roster.push({ id: m.entry, kind: "messenger", name: `${m.title}: ${m.account}`, grantedBy: "you", state: "on", on: true, line: `Talks with you on ${m.title} through your relay, and no server of SecureAgentry's is on the path` } as never);
+  }
+}
 if (harnessHelper === "on" || harnessHelper === "none") harnessAssistant.state = "disabled";
 // ?subagentruns=<n> gives the Assistant n subagent runs, newest first: the
 // newest still running, the third failed to start, the rest finished, every
@@ -1206,6 +1237,19 @@ g.go = { app: {
     MicrosoftSignIn: async () => harnessAssistant,
     CancelMicrosoftSignIn: async () => {},
     AddMessenger: async () => harnessAssistant,
+    // The file kinds: the native picker is the app's, so the mock answers as
+    // if a file was chosen, or refuses as the app does.
+    AddRelayMessenger: async (_name: string, kind: string) => {
+      if (homeHash === "#relay-error") throw new Error("SMS did not take the credential: the relay's key is not the one the pairing document names");
+      const title = kind === "teams" ? "Microsoft Teams" : kind === "googlechat" ? "Google Chat (through your relay)" : "SMS";
+      harnessAssistant.messengers.messengers.push(relayMessenger(kind, title, "device laptop on relay.example.test", relayHints[kind as keyof typeof relayHints]) as never);
+      return harnessAssistant;
+    },
+    AddPubSubMessenger: async () => {
+      if (homeHash === "#relay-error") throw new Error("Google Chat (own app, Pub/Sub) did not take the credential: Google refused the service account's sign-in");
+      harnessAssistant.messengers.messengers.push(relayMessenger("googlechat-pubsub", "Google Chat (own app, Pub/Sub)", "chat-app@home-project.iam.gserviceaccount.com", relayHints["googlechat-pubsub"]) as never);
+      return harnessAssistant;
+    },
     // Linking Signal, scripted with a dummy link that names no device: the
     // code is shown and the call waits until Cancel; #signal-approve has the
     // phone approve after a moment, #signal-timeout and #signal-refused end
@@ -1232,7 +1276,14 @@ g.go = { app: {
       });
     },
     CancelSignalLink: async () => { const had = !!signalCancel; signalCancel?.(); signalCancel = null; return had; },
-    PairMessenger: async () => ({ code: "K7QM 2XR9", until: "2099-01-01T00:00:00Z", hint: "From your own Telegram account, send @sandra_helper_bot" }),
+    PairMessenger: async (_name: string, kind: string) => {
+      if (relayKinds.has(kind)) {
+        if (homeHash === "#relay-notrunning") throw new Error("the Assistant's SMS messenger gave no code: the agent is not running (it must be running and connected to its relay: start the Assistant first)");
+        return { code: "k7qm-2xr9-hpwz", until: new Date(Date.now() + 9 * 60_000 + 30_000).toISOString(), hint: relayHints[kind as keyof typeof relayHints] };
+      }
+      if (kind === "googlechat-pubsub") return { code: "K7QM 2XR9", until: new Date(Date.now() + 9 * 60_000 + 30_000).toISOString(), hint: relayHints["googlechat-pubsub"] };
+      return { code: "K7QM 2XR9", until: "2099-01-01T00:00:00Z", hint: "From your own Telegram account, send @sandra_helper_bot" };
+    },
     TestMessenger: async () => "Sent a test message to your paired Telegram account.",
     RemoveMessenger: async () => harnessAssistant,
     MessengerManifest: async (name: string) => `display_information:\n  name: ${name}\nsettings:\n  socket_mode_enabled: true`,

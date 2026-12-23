@@ -69,10 +69,40 @@ export function AddFiles(name: string): $CancellablePromise<string[]> {
  * again. The credential is checked with its service, kept in the system
  * keychain and never sent back; the roster entry, on, asks first as any
  * widening does, and a refused or failed change puts the keychain back as it
- * was. One account reaches one agent.
+ * was. One account reaches one agent. A kind set up from a file has its own
+ * call (AddRelayMessenger, AddPubSubMessenger), so that a key never passes
+ * through a form.
  */
 export function AddMessenger(name: string, f: $models.PersistentMessengerForm): $CancellablePromise<$models.PersistentAgentView> {
     return $Call.ByName("github.com/blaktron/agentry-desktop/internal/app.PersistentAPI.AddMessenger", name, f).then(($result: any) => {
+        return $$createType1($result)!;
+    });
+}
+
+/**
+ * AddPubSubMessenger adds Google Chat through the person's own Chat app and
+ * Pub/Sub subscription, with no relay. subscription is typed
+ * (projects/<project>/subscriptions/<name>); the service account's key file
+ * is chosen in the native picker, read here and kept in the keychain with the
+ * subscription's name, never sent to the page. A cancel changes nothing.
+ */
+export function AddPubSubMessenger(name: string, subscription: string): $CancellablePromise<$models.PersistentAgentView> {
+    return $Call.ByName("github.com/blaktron/agentry-desktop/internal/app.PersistentAPI.AddPubSubMessenger", name, subscription).then(($result: any) => {
+        return $$createType1($result)!;
+    });
+}
+
+/**
+ * AddRelayMessenger adds a Teams, Google Chat or SMS messenger that reaches
+ * the agent through the person's own relay. It opens the native picker for
+ * the pairing document the relay's device command made, reads the file here
+ * and signs in to the relay with it, which checks the relay's public key
+ * before the relay is sent anything. The document is a secret (it holds this
+ * computer's key): it goes to the keychain as the CLI keeps it and never to
+ * the page. A cancel changes nothing.
+ */
+export function AddRelayMessenger(name: string, kind: string): $CancellablePromise<$models.PersistentAgentView> {
+    return $Call.ByName("github.com/blaktron/agentry-desktop/internal/app.PersistentAPI.AddRelayMessenger", name, kind).then(($result: any) => {
         return $$createType1($result)!;
     });
 }
@@ -384,8 +414,12 @@ export function RemoveFastmailToken(name: string): $CancellablePromise<$models.P
 
 /**
  * RemoveMessenger takes a messenger away from the agent, then its credential
- * out of the keychain. The account itself is still the person's on the
- * service.
+ * out of the keychain. A relay's messenger also has the relay told that the
+ * pairing is over, while the binding token that proves it is still held, and
+ * then its binding token deleted too (the keychain account
+ * messenger:<agent>:<kind>:binding). A relay that cannot be told does not
+ * stop the removal: the view's Note says so. The account itself is still the
+ * person's on the service.
  */
 export function RemoveMessenger(name: string, kind: string): $CancellablePromise<$models.PersistentAgentView> {
     return $Call.ByName("github.com/blaktron/agentry-desktop/internal/app.PersistentAPI.RemoveMessenger", name, kind).then(($result: any) => {

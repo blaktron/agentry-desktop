@@ -7354,8 +7354,10 @@ export class PersistentMessengerKindView {
     /**
      * Fields is what the form asks: "token", "slack" (the app-level and the
      * bot's tokens), "matrix" (a homeserver, then a password and user or
-     * an access token) or "link" (no credential: a device is linked by
-     * scanning a code).
+     * an access token), "link" (no credential: a device is linked by
+     * scanning a code), "relay" (a pairing document the relay made, chosen
+     * as a file) or "pubsub" (a subscription's name and a service account's
+     * key file, chosen as a file).
      */
     "fields": string;
 
@@ -7368,6 +7370,12 @@ export class PersistentMessengerKindView {
      * Note is what the person should know first: what the service can read.
      */
     "note": string;
+
+    /**
+     * Docs is the page of the docs site that sets the service up, for a
+     * kind that needs something made outside Agentry first.
+     */
+    "docs"?: string;
 
     /**
      * Added says the agent has one already, so adding sets its credential
@@ -7429,6 +7437,12 @@ export class PersistentMessengerView {
      */
     "account": string;
     "server"?: string;
+
+    /**
+     * Relay says the code that pairs it is made by the person's own relay,
+     * not by this app.
+     */
+    "relay"?: boolean;
 
     /**
      * Entry is its roster entry, which the on/off switch changes.
@@ -7524,6 +7538,12 @@ export class PersistentMessengerView {
 export class PersistentMessengersView {
     "kinds": PersistentMessengerKindView[];
     "messengers": PersistentMessengerView[];
+
+    /**
+     * Note is something the person should read after a removal: the relay
+     * could not be told that the pairing is over. Empty in every other view.
+     */
+    "note"?: string;
 
     /** Creates a new PersistentMessengersView instance. */
     constructor($$source: Partial<PersistentMessengersView> = {}) {
