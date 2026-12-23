@@ -8,6 +8,7 @@ require (
 	github.com/Masterminds/semver/v3 v3.5.0
 	github.com/blaktron/agentry v0.7.21
 	github.com/blaktron/agentry-cli v0.7.75
+	github.com/boombuler/barcode v1.2.0
 	github.com/godbus/dbus/v5 v5.2.4
 	github.com/google/uuid v1.6.0
 	github.com/jezek/xgb v1.3.1

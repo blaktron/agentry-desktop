@@ -2,7 +2,8 @@
 // to the agent from. Each is a card with its on/off switch (turned on in
 // Go's native dialog, as any widening), its account, whether the person's
 // own account is paired, its connection and what the runner policy refuses;
-// its menu holds Pair, Send a test message and Remove. The Add card asks for
+// its menu holds Pair, Send a test message and Remove. Signal is linked, not
+// given a credential: its Add panel is the QR code of pages/SignalLink.tsx. The Add card asks for
 // a kind's credential in password fields: it goes to Go, which asks the
 // service about it and keeps it in the system keychain, and the fields are
 // emptied; it never comes back to the page and never goes through the chat.
@@ -14,6 +15,7 @@ import { AddGlyph, ConfigIcon } from "../configGlyphs";
 import { addTitle, codeWords, emptyDraft, messengerForm, messengerFormOK, pairingLine, removeWords, type MessengerDraft } from "../messengers";
 import { Button, Field, Input, Notice, OptionsMenu } from "../ui";
 import type { Act } from "./ConfigCards";
+import { SignalLink } from "./SignalLink";
 
 export function MessengersCard({ agent, busy, act, onError, manage }: {
   agent: app.PersistentAgentView;
@@ -40,7 +42,7 @@ export function MessengersCard({ agent, busy, act, onError, manage }: {
             <AddGlyph />
             <span className="config-card-text">
               <span className="config-card-name">Add a messenger</span>
-              <span className="config-card-line">Talk to {agent.displayName || agent.title} from Telegram, Discord, Slack or Matrix</span>
+              <span className="config-card-line">Talk to {agent.displayName || agent.title} from Telegram, Discord, Slack, Matrix or Signal</span>
             </span>
           </button>
         )}
@@ -158,7 +160,7 @@ function AddMessenger({ agent, kinds, busy, act, onDone }: {
   if (!draft || !kind) {
     return (
       <div className="persistent-server-form">
-        <p className="small">Choose a messenger. Signal is set up from a terminal for now, and WhatsApp comes later.</p>
+        <p className="small">Choose a messenger. WhatsApp comes later.</p>
         <div className="row gap" role="group" aria-label="Messenger kinds">
           {kinds.map((k) => (
             <Button key={k.kind} onClick={() => setDraft(emptyDraft(k.kind))}>{addTitle(k)}</Button>
@@ -166,6 +168,9 @@ function AddMessenger({ agent, kinds, busy, act, onDone }: {
         </div>
       </div>
     );
+  }
+  if (kind.fields === "link") {
+    return <SignalLink agent={agent} kind={kind} busy={busy} act={act} onDone={onDone} onBack={() => setDraft(null)} />;
   }
   const set = (p: Partial<MessengerDraft>) => setDraft({ ...draft, ...p });
   const ok = messengerFormOK(kind.fields, draft);

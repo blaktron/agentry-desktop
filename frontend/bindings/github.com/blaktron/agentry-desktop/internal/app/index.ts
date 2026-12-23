@@ -271,6 +271,7 @@ export {
     SetupStatusView,
     SignInResult,
     SignInView,
+    SignalLinkResult,
     SignedOutView,
     SourceKeyView,
     StarAskView,
