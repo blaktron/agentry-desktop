@@ -91,7 +91,7 @@ export function SignalLink({ agent, kind, busy, act, onDone, onBack }: {
           <p ref={heading} tabIndex={-1} className="small"><strong>Scan this code with the agent&apos;s phone</strong></p>
           <p className="small muted">{phaseWords(view)}</p>
           {codeOK(view.code) ? <Code rows={view.code} /> : <p className="small" role="status">{view.message || "The code could not be drawn: open the link on the phone."}</p>}
-          <Field label="The same link, as text" hint="Open it on the phone signed in to the agent's account, or copy it there. Anyone who opens it while it is valid links their own device: keep it to yourself.">
+          <Field label="The same link, as text" hint="Open it on the phone signed in to the agent's account, or copy it there. Anyone who opens it while it is valid connects this agent to their own Signal account: keep it to yourself.">
             <textarea className="mono small" readOnly rows={3} value={view.link} spellCheck={false} onFocus={(e) => e.currentTarget.select()} />
           </Field>
           <div className="row gap">
