@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/blaktron/agentry-cli/pkg/configdir"
+	"github.com/blaktron/agentry-cli/pkg/runner/receipt"
 )
 
 func useTemp(t *testing.T) string {
@@ -63,6 +64,9 @@ func TestTheFileIsPrivateAndHoldsNoTaskInputResultOrLog(t *testing.T) {
 	path := useTemp(t)
 	e := entry("ab12cd34", time.Now())
 	e.Cause = "the harness could not reach its model"
+	// A reason is kept in the CLI's closed words and the release's declared
+	// names alone: whatever else one carried is dropped as it is written.
+	e.Reason = &receipt.Reason{Code: receipt.ReasonExecNotProvided, Detail: "read the task", Names: []string{"git", "TOKEN=sk-live-1234", "the result was 4"}}
 	e.Log, _ = KeepLog(e.ID, []string{"a line of the log with TOKEN=sk-live-1234"})
 	if err := Add(e); err != nil {
 		t.Fatal(err)
@@ -78,13 +82,17 @@ func TestTheFileIsPrivateAndHoldsNoTaskInputResultOrLog(t *testing.T) {
 	for f := range reflect.TypeFor[Entry]().Fields() {
 		fields = append(fields, f.Name)
 	}
-	want := "ID Kind Where Registry Ref Digest StartedAt EndedAt Outcome ExitCode ExitClass Cause Log Folder Model Runhost"
+	want := "ID Kind Where Registry Ref Digest StartedAt EndedAt Outcome ExitCode ExitClass Cause Reason Log Folder Model Runhost"
 	if strings.Join(fields, " ") != want {
 		t.Fatalf("an entry holds %v; a new field must not carry the task, inputs, result, a secret or the log, and this test is changed with it", fields)
 	}
 	raw, _ := os.ReadFile(path)
 	if !strings.Contains(string(raw), "cause: the harness could not reach its model") || !strings.Contains(string(raw), "log: "+e.Log) {
 		t.Errorf("runs.yaml lacks the cause or the log path:\n%s", raw)
+	}
+	kept, err := List()
+	if err != nil || len(kept) != 1 || !reflect.DeepEqual(kept[0].Reason, &receipt.Reason{Code: receipt.ReasonExecNotProvided, Names: []string{"git"}}) {
+		t.Errorf("the kept reason: %+v, %v", kept, err)
 	}
 	// The log's path is under the test's own folder, whose name this test's
 	// name is part of: the words are looked for in the rest of the file.

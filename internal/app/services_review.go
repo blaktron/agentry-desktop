@@ -229,9 +229,14 @@ type ReviewIssueView struct {
 
 // ReviewServerView is the registry's record of one declared server.
 type ReviewServerView struct {
-	Ref    string `json:"ref"`
+	Ref string `json:"ref"`
+	// Status is the registry's word or the runner's (see mcpvuln.Status); the
+	// page says it in a sentence, never as the word.
 	Status string `json:"status"`
 	Error  string `json:"error,omitempty"`
+	// CheckedAt is when the registry last looked the version up, "" when it
+	// has not.
+	CheckedAt string `json:"checkedAt,omitempty"`
 }
 
 // ReviewFindingView is one finding of any kind. Scanner is the registry's
@@ -319,7 +324,7 @@ func reviewView(runID string, res *review.Result) *ReviewView {
 		v.Rules.Manifest = append(v.Rules.Manifest, ReviewIssueView{Rule: is.Rule, Error: is.Severity == "error", Path: is.Path, Message: is.Message})
 	}
 	for _, s := range r.RegistryRules.Servers {
-		v.Rules.Servers = append(v.Rules.Servers, ReviewServerView{Ref: s.Ref, Status: s.Status, Error: s.Error})
+		v.Rules.Servers = append(v.Rules.Servers, ReviewServerView{Ref: s.Ref, Status: s.Status, Error: s.Error, CheckedAt: rfc3339(s.CheckedAt)})
 	}
 
 	a := r.AIReview

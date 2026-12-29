@@ -57,8 +57,10 @@ type SubscriptionView struct {
 	// Credit packs, on a person's own view: how much of the balance is
 	// bought credits, the packs the registry offers this account, and a
 	// suspension for non-payment. A registry from before them omits all
-	// three, and the card is not drawn.
+	// three, and the card is not drawn. Earned is how much of the balance the
+	// account's QuickAgents earned; omitted for none.
 	Bought    int64          `json:"bought,omitempty"`
+	Earned    int64          `json:"earned,omitempty"`
 	TopUp     *TopUpView     `json:"topUp,omitempty"`
 	Suspended *SuspendedView `json:"suspended,omitempty"`
 }

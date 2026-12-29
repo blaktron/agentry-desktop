@@ -17,8 +17,10 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/zalando/go-keyring"
 
@@ -388,5 +390,24 @@ func TestTheReviewViewHoldsItsWordsAndNoKey(t *testing.T) {
 	}
 	if !progressed {
 		t.Fatalf("no progress reached the page: %q", f.events)
+	}
+}
+
+// What the registry records of a declared server reaches the page with the
+// time it looked, which is what the page says instead of the status word.
+func TestTheReviewViewSaysWhenAServerWasChecked(t *testing.T) {
+	at := time.Date(2026, 12, 1, 9, 30, 0, 0, time.UTC)
+	rep := &examiner.Report{}
+	rep.RegistryRules.Servers = []examiner.ServerRecord{
+		{Ref: "npm:@acme/tickets@1.2.3", Status: "safe", CheckedAt: at},
+		{Ref: "pypi:acme-notes@2.0.0", Status: "unreachable", Error: "timed out"},
+	}
+	v := reviewView("r1", &review.Result{Report: rep})
+	want := []ReviewServerView{
+		{Ref: "npm:@acme/tickets@1.2.3", Status: "safe", CheckedAt: "2026-12-01T09:30:00Z"},
+		{Ref: "pypi:acme-notes@2.0.0", Status: "unreachable", Error: "timed out"},
+	}
+	if !slices.Equal(v.Rules.Servers, want) {
+		t.Fatalf("servers = %+v", v.Rules.Servers)
 	}
 }

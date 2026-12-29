@@ -593,6 +593,9 @@ type Result struct {
 	ExitClass string
 	Stage     string
 	Reason    *receipt.Reason
+	// IdleEndSeconds is the idle timeout that ended a chat, 0 for a run and
+	// for a chat that ended any other way (Session.End sets it).
+	IdleEndSeconds int
 	// SavedModel is the saved model the run was on, as its receipt names
 	// it; nil for a run on a policy with no saved model.
 	SavedModel *receipt.SavedModel

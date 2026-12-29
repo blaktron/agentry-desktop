@@ -140,6 +140,9 @@ func (s *Session) End(ctx context.Context, finish bool) (*Result, error) {
 	finishProfile(s.logw, s.prof.prof, s.prof.profDir, s.prof.keep, s.prof.hold)
 	if env != nil {
 		s.result = resultFromEnvelope(env, s.prof.plan)
+		if ended, why := s.inner.Ended(); ended && why == session.EndIdle {
+			s.result.IdleEndSeconds = s.prof.plan.Harness.Session.Budgets.IdleTimeoutSeconds
+		}
 		s.endErr = nil
 		return s.result, nil
 	}

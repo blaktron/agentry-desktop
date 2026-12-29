@@ -36,8 +36,9 @@ type Advisory struct {
 type Status struct {
 	// Ref is "npm:pkg@1.2.3" / "pypi:pkg@1.2.3".
 	Ref string `json:"ref"`
-	// Status is safe, vulnerable, error, unknown or unreachable (see
-	// mcpinstall.VulnStatus).
+	// Status is safe, vulnerable, error, unknown, unreachable or remote (see
+	// mcpinstall.VulnStatus). The pages say it in a sentence, never as the
+	// word.
 	Status string `json:"status"`
 	// MaxSeverity is the worst of the advisories' own words; Rating the
 	// worst the gate rates them, the one to show beside the server.

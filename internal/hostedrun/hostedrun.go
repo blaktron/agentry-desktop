@@ -22,6 +22,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/blaktron/agentry-cli/pkg/runner/receipt"
+
 	"github.com/blaktron/agentry-desktop/internal/registry"
 )
 
@@ -340,6 +342,9 @@ type Receipt struct {
 		Model   string `json:"model,omitempty"`
 	} `json:"harness"`
 	ExitClass string `json:"exitClass,omitempty"`
+	// Reason says why a failed run stopped, in the CLI's closed words; nil
+	// on a receipt that names none.
+	Reason *receipt.Reason `json:"reason,omitempty"`
 }
 
 // Input is one stored upload (x-runs.yaml `RunInput`).

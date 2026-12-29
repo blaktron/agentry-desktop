@@ -244,12 +244,12 @@ func TestTopUpOpensOnlyTheRegistrysOwnCard(t *testing.T) {
 	}
 	packs := `"packs":[{"id":"1250","credits":1250,"baseCredits":1000,"amount":999,"currency":"usd"},{"id":"5000","credits":5000,"baseCredits":3500,"amount":3499,"currency":"usd"}]`
 
-	accountDoc = doc(`,"bought":300,"topUp":{"available":true,"url":"` + srv.URL + `/settings/profile#top-up","processing":false,` + packs + `}`)
+	accountDoc = doc(`,"bought":300,"earned":20,"topUp":{"available":true,"url":"` + srv.URL + `/settings/profile#top-up","processing":false,` + packs + `}`)
 	sub, err := fetchSubscription(ctx, srv.URL, "agy_test")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if sub.Bought != 300 || sub.TopUp == nil || !sub.TopUp.Available || len(sub.TopUp.Packs) != 2 ||
+	if sub.Bought != 300 || sub.Earned != 20 || sub.TopUp == nil || !sub.TopUp.Available || len(sub.TopUp.Packs) != 2 ||
 		sub.TopUp.Packs[0] != (TopUpPack{ID: "1250", Credits: 1250, BaseCredits: 1000, Amount: 999, Currency: "usd"}) {
 		t.Fatalf("the packs read = %+v bought=%d", sub.TopUp, sub.Bought)
 	}

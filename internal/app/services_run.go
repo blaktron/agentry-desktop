@@ -1196,6 +1196,10 @@ type RunResultView struct {
 	RetryLikelyHelps bool            `json:"retryLikelyHelps,omitempty"`
 	Stage            string          `json:"stage,omitempty"`
 	Reason           *receipt.Reason `json:"reason,omitempty"`
+	// IdleEndSeconds is the Chat idle timeout that ended a chat, in seconds;
+	// omitted for a run and for a chat that ended any other way. The exit
+	// class and code stay the engine's.
+	IdleEndSeconds int `json:"idleEndSeconds,omitempty"`
 	// SavedModel is the saved model the run was on, as its receipt names
 	// it; omitted for a run on a policy with no saved model.
 	SavedModel *receipt.SavedModel `json:"savedModel,omitempty"`
@@ -1439,7 +1443,8 @@ func runResultView(res *run.Result) *RunResultView {
 		Decode:           res.Decode,
 		ExitClass:        res.ExitClass,
 		Stage:            res.Stage,
-		Reason:           res.Reason,
+		Reason:           res.Reason.Clean(),
+		IdleEndSeconds:   res.IdleEndSeconds,
 		SavedModel:       res.SavedModel,
 		Harness:          res.Harness,
 	}

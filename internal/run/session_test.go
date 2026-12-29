@@ -379,8 +379,8 @@ func TestAChatEndsAfterTheChosenIdleTimeout(t *testing.T) {
 	if _, got := runPlanOf(t, res); got != (spec.SessionBudgets{IdleTimeoutSeconds: 1}) {
 		t.Errorf("the chat ran under %+v, want an idle timeout of 1 s alone", got)
 	}
-	if res.ExitCode != engine.ExitTimeout || !strings.Contains(res.Error, "idle") {
-		t.Errorf("result = %+v, want the idle timeout's exit", res)
+	if res.ExitCode != engine.ExitTimeout || !strings.Contains(res.Error, "idle") || res.IdleEndSeconds != 1 {
+		t.Errorf("result = %+v, want the idle timeout's exit, naming the 1 s that ended it", res)
 	}
 	var end *session.Event
 	for i := range events {

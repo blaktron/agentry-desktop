@@ -73,8 +73,9 @@ export class Status {
     "ref": string;
 
     /**
-     * Status is safe, vulnerable, error, unknown or unreachable (see
-     * mcpinstall.VulnStatus).
+     * Status is safe, vulnerable, error, unknown, unreachable or remote (see
+     * mcpinstall.VulnStatus). The pages say it in a sentence, never as the
+     * word.
      */
     "status": string;
 
