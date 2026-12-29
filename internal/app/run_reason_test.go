@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/blaktron/agentry-cli/pkg/runner/receipt"
+	"github.com/blaktron/agentry-cli/pkg/runner/session"
 )
 
 // reasonDetails are the details of each reason code that has some, every one
@@ -46,6 +47,23 @@ func TestEveryRunReasonHasItsSentence(t *testing.T) {
 			if !strings.Contains(src, "\n  "+d+": ") && !strings.Contains(src, "\n  \""+d+"\": ") {
 				t.Errorf("runReason.ts has no words for the detail %q of %q", d, code)
 			}
+		}
+	}
+}
+
+// Every reason a session ends for has its words on the chat's page
+// (sessionChat.ts), so none is shown as the engine's own code.
+func TestEverySessionEndHasItsWords(t *testing.T) {
+	raw, err := os.ReadFile("../../frontend/src/sessionChat.ts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range []session.EndReason{
+		session.EndFinished, session.EndQuit, session.EndIdle, session.EndWall, session.EndUserTurns, session.EndToolBudget,
+		session.EndCostBudget, session.EndPlanLimit, session.EndOrgPolicy, session.EndOutOfCredits, session.EndHarness, session.EndCancelled,
+	} {
+		if !strings.Contains(string(raw), "\n  "+string(r)+": \"") {
+			t.Errorf("sessionChat.ts has no words for the end %q", r)
 		}
 	}
 }

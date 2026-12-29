@@ -166,7 +166,7 @@ function ChatResult({ c }: { c: ChatRecord }) {
         headline={line}
         reason={reason}
         tone={tone}
-        error={r.error || undefined}
+        error={(!r.idleEndSeconds && r.error) || undefined}
         resultJson={r.resultJson}
         knowledge={r.knowledge}
         decode={r.decode}

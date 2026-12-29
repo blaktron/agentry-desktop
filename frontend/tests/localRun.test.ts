@@ -121,3 +121,14 @@ test("a queued run's line says what it waits for", () => {
   assert.equal(queuedLine({ runId: "r2", ref: "acme/a@1.0.0", position: 2, waitingFor: "The container engine install" }), "Starts after the run queued before it.");
   assert.equal(queuedLine({ runId: "r3", ref: "acme/a@1.0.0", position: 4, waitingFor: "A chat with acme/x@1.0.0" }), "Starts after the 3 runs queued before it.");
 });
+
+test("a chat its Chat idle timeout closed says so and is no failure; another end past a limit still is", () => {
+  const ended = (more: Record<string, unknown>) => ({
+    status: "error", exitCode: 15, exitClass: "timeout", exitClassMeaning: "the run's time budget ran out", error: "session idle for more than 60s", ...more,
+  }) as unknown as app.RunResultView;
+  assert.deepEqual(headlineOf(ended({ idleEndSeconds: 60 })), {
+    line: "Ended after 1 minute without a message from you (your Chat idle timeout).", tone: "warn",
+  });
+  assert.equal(headlineOf(ended({ idleEndSeconds: 90 })).line, "Ended after 90 seconds without a message from you (your Chat idle timeout).");
+  assert.deepEqual(headlineOf(ended({ idleEndSeconds: 0 })), { line: "Failed (timeout): the run's time budget ran out.", tone: "bad" });
+});

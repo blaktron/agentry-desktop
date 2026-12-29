@@ -7,6 +7,7 @@ import type { JobProgress, Tone } from "./jobProgress";
 import type { RunStatus } from "./runStatus";
 import { MAX_RUN_LOG_LINES, addLine, droppedNote, logLines } from "./runLog";
 import { HERE, reasonLine } from "./runReason";
+import { fmtDuration } from "./usage";
 
 /** How far a run on this computer has got, as Go reports it
  *  (runner:run-progress, RunAPI's RunProgress): the report every job carries,
@@ -110,12 +111,14 @@ export function stopAsked(r: LocalRun): LocalRun {
 export type Outcome<T = Exclude<Tone, "">> = { line: string; tone: T; reason?: string };
 
 /** How a run that produced a result ended, as its result view's headline
- *  says it: stopped, finished, blocked, or failed, by its exit class's name
- *  and why, from the run's reason, else the class's meaning (the CLI's
- *  table, which Go hands over). A chat's result says it the same way. */
+ *  says it: stopped, finished, ended by the Chat idle timeout the person
+ *  set, blocked, or failed, by its exit class's name and why, from the run's
+ *  reason, else the class's meaning (the CLI's table, which Go hands over).
+ *  A chat's result says it the same way. */
 export function headlineOf(result: app.RunResultView, stopped = false): Outcome {
   if (stopped) return { line: "You stopped the run. Its receipts are written as far as it got.", tone: "warn" };
   if (result.status === "ok") return { line: "Finished.", tone: "ok" };
+  if (result.idleEndSeconds) return { line: idleEndLine(result.idleEndSeconds), tone: "warn" };
   if (result.exitClass === "blocked") return { line: blockedLine(result), tone: "warn" };
   const reason = reasonLine(result.reason, result.ranOn?.name ? `on ${result.ranOn.name}` : HERE);
   if (reason) return { line: `Failed (${result.exitClass || `exit ${result.exitCode}`}).`, tone: "bad", reason };
@@ -123,6 +126,12 @@ export function headlineOf(result: app.RunResultView, stopped = false): Outcome 
     return { line: `Failed (${result.exitClass}): ${result.exitClassMeaning.trim().replace(/\.?$/, ".")}`, tone: "bad" };
   }
   return { line: `Failed (${result.exitClass || `exit ${result.exitCode}`}).`, tone: "bad" };
+}
+
+/** The end of a chat its own Chat idle timeout closed, a limit the person
+ *  chose: what happened, and never an error. */
+function idleEndLine(seconds: number): string {
+  return `Ended after ${fmtDuration(seconds)} without a message from you (your Chat idle timeout).`;
 }
 
 /** The prefix the CLI puts before a QuickAgent's own end_blocked sentence
