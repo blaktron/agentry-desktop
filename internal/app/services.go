@@ -1379,8 +1379,8 @@ func contractConsentText(plan, export *install.Plan) string {
 
 // declaredLines are what a release's contract declares, a line each, as a
 // consent lists them: its egress and commands, its files, its keys, its
-// target hosts and browser, each MCP server's own reach and the knowledge
-// it ships.
+// target hosts and browser, each MCP server's own reach, and the knowledge
+// and the skills it ships.
 func declaredLines(plan *install.Plan) []string {
 	var lines []string
 	c := plan.Capabilities
@@ -1416,6 +1416,9 @@ func declaredLines(plan *install.Plan) []string {
 	lines = append(lines, plan.ServerReach...)
 	if len(c.Knowledge) > 0 {
 		lines = append(lines, "knowledge: ships "+shippedKnowledgeText(plan))
+	}
+	if plan.ShipsSkills {
+		lines = append(lines, "skills: "+manifest.ShippedSkillsWords)
 	}
 	return lines
 }

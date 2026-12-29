@@ -184,7 +184,7 @@ export default function InstallWizard({
             )}
 
             <h3>Declared capabilities</h3>
-            <CapsTable caps={plan.capabilities} shipped={plan.shippedKnowledge} secrets={secretsRow(plan.declaredSecrets, plan.optionalSecrets)} serverReach={plan.serverReach} />
+            <CapsTable caps={plan.capabilities} shipped={plan.shippedKnowledge} shipsSkills={plan.shipsSkills} secrets={secretsRow(plan.declaredSecrets, plan.optionalSecrets)} serverReach={plan.serverReach} />
             {(plan.mcpServers ?? []).length > 0 && (
               <>
                 <h3>Declared MCP servers</h3>
@@ -266,7 +266,7 @@ export default function InstallWizard({
   );
 }
 
-function CapsTable({ caps, shipped, secrets, serverReach }: { caps: install.Plan["capabilities"]; shipped?: install.ShippedPack[]; secrets: string; serverReach?: string[] }) {
+function CapsTable({ caps, shipped, shipsSkills, secrets, serverReach }: { caps: install.Plan["capabilities"]; shipped?: install.ShippedPack[]; shipsSkills?: boolean; secrets: string; serverReach?: string[] }) {
   const rows: [string, string][] = [];
   const list = (v?: string[]) => (v && v.length ? v.join(", ") : "");
   if (list(caps.egressHosts)) rows.push(["network egress", list(caps.egressHosts)]);
@@ -299,6 +299,8 @@ function CapsTable({ caps, shipped, secrets, serverReach }: { caps: install.Plan
     };
     rows.push(["knowledge", "ships " + (caps.knowledge ?? []).map(sized).join(", ")]);
   }
+  // The skills it ships, in the core's words for the grant.
+  if (shipsSkills) rows.push(["skills", "the skills it ships"]);
   if (rows.length === 0) return <p className="muted">None declared (pure text).</p>;
   return (
     <table className="caps-table selectable">

@@ -367,6 +367,12 @@ export class Plan {
     "shippedKnowledge": ShippedPack[];
 
     /**
+     * ShipsSkills is whether the release gives a run the skills in its
+     * archive (the manifest's capabilities.skills): a line of its contract.
+     */
+    "shipsSkills": boolean;
+
+    /**
      * MCPServers is each declared MCP server's pin, tool allowlist and
      * plain env, for the review; never a secret.
      */
@@ -498,6 +504,9 @@ export class Plan {
         if (!("shippedKnowledge" in $$source)) {
             this["shippedKnowledge"] = [];
         }
+        if (!("shipsSkills" in $$source)) {
+            this["shipsSkills"] = false;
+        }
         if (!("mcpServers" in $$source)) {
             this["mcpServers"] = [];
         }
@@ -536,14 +545,14 @@ export class Plan {
         const $$createField13_0 = $$createType0;
         const $$createField14_0 = $$createType0;
         const $$createField15_0 = $$createType4;
-        const $$createField16_0 = $$createType6;
-        const $$createField18_0 = $$createType0;
+        const $$createField17_0 = $$createType6;
         const $$createField19_0 = $$createType0;
-        const $$createField20_0 = $$createType8;
-        const $$createField22_0 = $$createType10;
-        const $$createField24_0 = $$createType12;
-        const $$createField28_0 = $$createType13;
-        const $$createField30_0 = $$createType0;
+        const $$createField20_0 = $$createType0;
+        const $$createField21_0 = $$createType8;
+        const $$createField23_0 = $$createType10;
+        const $$createField25_0 = $$createType12;
+        const $$createField29_0 = $$createType13;
+        const $$createField31_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("modes" in $$parsedSource) {
             $$parsedSource["modes"] = $$createField5_0($$parsedSource["modes"]);
@@ -564,28 +573,28 @@ export class Plan {
             $$parsedSource["shippedKnowledge"] = $$createField15_0($$parsedSource["shippedKnowledge"]);
         }
         if ("mcpServers" in $$parsedSource) {
-            $$parsedSource["mcpServers"] = $$createField16_0($$parsedSource["mcpServers"]);
+            $$parsedSource["mcpServers"] = $$createField17_0($$parsedSource["mcpServers"]);
         }
         if ("confirms" in $$parsedSource) {
-            $$parsedSource["confirms"] = $$createField18_0($$parsedSource["confirms"]);
+            $$parsedSource["confirms"] = $$createField19_0($$parsedSource["confirms"]);
         }
         if ("serverReach" in $$parsedSource) {
-            $$parsedSource["serverReach"] = $$createField19_0($$parsedSource["serverReach"]);
+            $$parsedSource["serverReach"] = $$createField20_0($$parsedSource["serverReach"]);
         }
         if ("changed" in $$parsedSource) {
-            $$parsedSource["changed"] = $$createField20_0($$parsedSource["changed"]);
+            $$parsedSource["changed"] = $$createField21_0($$parsedSource["changed"]);
         }
         if ("diff" in $$parsedSource) {
-            $$parsedSource["diff"] = $$createField22_0($$parsedSource["diff"]);
+            $$parsedSource["diff"] = $$createField23_0($$parsedSource["diff"]);
         }
         if ("vulnerabilities" in $$parsedSource) {
-            $$parsedSource["vulnerabilities"] = $$createField24_0($$parsedSource["vulnerabilities"]);
+            $$parsedSource["vulnerabilities"] = $$createField25_0($$parsedSource["vulnerabilities"]);
         }
         if ("paths" in $$parsedSource) {
-            $$parsedSource["paths"] = $$createField28_0($$parsedSource["paths"]);
+            $$parsedSource["paths"] = $$createField29_0($$parsedSource["paths"]);
         }
         if ("secrets" in $$parsedSource) {
-            $$parsedSource["secrets"] = $$createField30_0($$parsedSource["secrets"]);
+            $$parsedSource["secrets"] = $$createField31_0($$parsedSource["secrets"]);
         }
         return new Plan($$parsedSource as Partial<Plan>);
     }
