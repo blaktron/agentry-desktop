@@ -358,10 +358,12 @@ export function runStatus(s: app.SetupStatusView): string {
 
 // The key's line says where it comes from and never what it is:
 // "saved" only when the keychain holds it and the policy reads it there.
+// A provider is named once the person chose one (providerSetUp): the runner
+// policy can stand from its defaults alone, whose provider nobody chose.
 export function providerStatus(s: app.SetupStatusView | null, k: app.JevKeyView | null): string {
   const parts: string[] = [];
-  if (s) parts.push(s.policyExists && s.provider === "agentry" ? "Paid with your Agentry credits"
-    : s.policyExists && s.model ? `${providerLabel(s.provider)}, ${s.model}${paidBy(s.apiKeyKind ?? "") ? `, paid by ${paidBy(s.apiKeyKind ?? "")}` : ""}` : "No provider chosen yet");
+  if (s) parts.push(s.providerSetUp && s.provider === "agentry" ? "Paid with your Agentry credits"
+    : s.providerSetUp && s.model ? `${providerLabel(s.provider)}, ${s.model}${paidBy(s.apiKeyKind ?? "") ? `, paid by ${paidBy(s.apiKeyKind ?? "")}` : ""}` : "No provider chosen yet");
   if (k) {
     const standing = keyStanding(k);
     parts.push(standing === "env" ? `AI Review key from $${k.envName}` : standing === "saved" ? "AI Review key saved" : "No AI Review key");

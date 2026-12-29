@@ -1048,6 +1048,8 @@ const states = [
       ['[data-preview="build"] .sidebar .nav-item', ["Home", "Agents", "Scheduled", "Build", "Library", "Plugins", "Settings"]],
       ['[data-preview="build"] .sidebar .nav-item.active', ["Build"]],
     ] },
+  { name: "settings-landing-no-provider", url: "/pages.html#policy-defaults", note: "a runner policy written from its defaults: the Models and keys card says no provider is chosen, never the defaults' own", locator: '[data-preview="settings"]',
+    expectText: "No provider chosen yet", expectNoText: "claude-sonnet-5-5" },
   { name: "settings-landing-signed-out", url: "/pages.html?active=anon", note: "the active registry not signed in: the same eight cards, Account linking only the registries", locator: '[data-preview="settings"]',
     expectOrder: ['[data-preview="settings"] .settings-card-link strong', ["Account", "Report design", "Models and keys", "Runs", "Connections", "Updates and installs", "Home", "Licences"]] },
   { name: "settings-profile", url: "/pages.html?settings=account", note: "Profile: the handle, the verified email, signed up with Google, the display name; Standard's credits, allowance, private QuickAgents, knowledge, hosted-run caps, Upgrade", locator: '[data-preview="settings"]',
