@@ -30,16 +30,8 @@ func SetAgentView(name string) error {
 	if !slices.Contains(AgentViews, name) {
 		return fmt.Errorf("%q is not a view Agentry Desktop has", name)
 	}
-	s, err := Load()
-	if err != nil {
-		return err
-	}
 	if name == AgentViewTerminal {
 		name = ""
 	}
-	if s.AgentView == name {
-		return nil
-	}
-	s.AgentView = name
-	return Save(s)
+	return Update(func(s *Settings) error { s.AgentView = name; return nil })
 }

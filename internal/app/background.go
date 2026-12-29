@@ -250,12 +250,12 @@ func (s *Services) closeToBackground(ctx context.Context) bool {
 // noteBackgroundOnce tells the person, the first time the window hides, that
 // the app is still running and where its icon is.
 func (s *Services) noteBackgroundOnce(ctx context.Context) {
-	st, err := settings.Load()
-	if err != nil || st.BackgroundNoted {
-		return
-	}
-	st.BackgroundNoted = true
-	if err := settings.Save(st); err != nil {
+	noted := false
+	err := settings.Update(func(s *settings.Settings) error {
+		noted, s.BackgroundNoted = s.BackgroundNoted, true
+		return nil
+	})
+	if err != nil || noted {
 		return
 	}
 	where, extra := "the system tray", ""

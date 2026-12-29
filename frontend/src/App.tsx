@@ -56,7 +56,7 @@ import MeetingNotes from "./pages/MeetingNotes";
 import { useAgents } from "./agents";
 import { agentNavEntries, CODER_AGENT, coderRunning, viewingAgent } from "./persistentAgents";
 import { UnsafeBadge, UnsafeGlow } from "./unsafe";
-import { Button, Notice, Wordmark } from "./ui";
+import { Button, ErrorBox, Notice, Wordmark } from "./ui";
 import { machineGate } from "./managed";
 import Notifications from "./pages/Notifications";
 import * as NotificationsAPI from "../bindings/github.com/blaktron/agentry-desktop/internal/app/notificationsapi";
@@ -179,6 +179,8 @@ export default function App() {
   const [previewRequest, setPreviewRequest] = useState<{ registry: string; name: string } | null>(null);
   const clearPreviewRequest = useCallback(() => setPreviewRequest(null), []);
   const [settings, setSettings] = useState<app.SettingsView | null>(null);
+  // Why the settings could not be read, until they are.
+  const [settingsError, setSettingsError] = useState<string | null>(null);
   // The Report bug card over the page: false, or the text it opens with
   // ("" for an empty box; a failed run's facts from its Report).
   const [reportingBug, setReportingBug] = useState<string | false>(false);
@@ -290,6 +292,7 @@ export default function App() {
   const refreshSettings = useCallback(async () => {
     const s = await SettingsAPI.Get();
     setSettings(s);
+    setSettingsError(null);
     setRegistry((cur) => {
       if (cur && s.registries.some((r) => r.url === cur)) return cur;
       return s.defaultRegistry || (s.registries[0]?.url ?? "");
@@ -314,7 +317,9 @@ export default function App() {
   // Mode's edge among it) is read again.
   useEffect(() => EventsOn("managed:changed", () => { refreshSettings().catch(() => {}); }), [refreshSettings]);
 
-  useEffect(() => {
+  // The first read of the settings: at start, and again when it failed and
+  // the person asks for it.
+  const readSettings = useCallback(() => {
     refreshSettings()
       .then((s) => {
         // First-run gate: open the guided setup when the machine is
@@ -330,12 +335,15 @@ export default function App() {
           .then((v) => !wizard && v.cards.length > 0 && setWhatsNew(v))
           .catch(() => {});
       })
-      .catch(() => setSettings(null));
+      .catch((e) => { setSettings(null); setSettingsError(String(e)); });
+  }, [refreshSettings]);
+  useEffect(() => {
+    readSettings();
     AppVersion().then(setVersion).catch(() => {});
     // After an update of the app, each runhost is brought to the CLI it now
     // carries; Settings → Runs → Runhosts shows how each went.
     RunhostsAPI.PostUpdate().catch(() => {});
-  }, [refreshSettings]);
+  }, [readSettings]);
 
   // A runhost's schedules run with nobody here: their runs are collected
   // when this computer reaches the runhost, at start and every ten minutes,
@@ -541,6 +549,13 @@ export default function App() {
         {/* A persistent agent's page lays its three panes over the whole
             content area, with no scroller of the content's own. */}
         <main ref={content} className={route.page === "persistent" ? "content content-full" : "content"}>
+          {/* A settings file that cannot be read is left as it is: what is
+              wrong and what to do, over every page. */}
+          {settingsError && (
+            <div className="machine-gate" data-settings-error>
+              <ErrorBox error={settingsError} onRetry={readSettings} />
+            </div>
+          )}
           {/* This computer's administrator requires a sign-in nothing runs
               without: said over every page, with the way to it. */}
           {machineGate(settings?.machine) && !(route.page === "settings") && (

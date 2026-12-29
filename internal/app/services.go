@@ -218,12 +218,7 @@ func (s *SettingsAPI) SetInstallIntoCodingAgent(on bool) (*CodingAgentsView, err
 			return nil, fmt.Errorf("choose the project directory for AGENTS.md first")
 		}
 	}
-	st, err := settings.Load()
-	if err != nil {
-		return nil, err
-	}
-	st.InstallIntoCodingAgent = on
-	if err := settings.Save(st); err != nil {
+	if err := settings.Update(func(s *settings.Settings) error { s.InstallIntoCodingAgent = on; return nil }); err != nil {
 		return nil, err
 	}
 	return codingAgentsView()
@@ -244,12 +239,7 @@ func (s *SettingsAPI) chooseCodingAgentProjectDir(pick func(title string) (strin
 		return nil, err
 	}
 	if dir != "" {
-		st, err := settings.Load()
-		if err != nil {
-			return nil, err
-		}
-		st.CodingAgentProjectDir = dir
-		if err := settings.Save(st); err != nil {
+		if err := settings.Update(func(s *settings.Settings) error { s.CodingAgentProjectDir = dir; return nil }); err != nil {
 			return nil, err
 		}
 	}
@@ -262,21 +252,28 @@ func (s *SettingsAPI) AddRegistry(url string) (*SettingsView, error) {
 	if err := settings.ValidateURL(url); err != nil {
 		return nil, err
 	}
-	cfg, err := settings.Load()
-	if err != nil {
-		return nil, err
-	}
-	if url, err = cfg.Resolve(url); err != nil {
-		return nil, err
-	}
-	cfg.Upsert(settings.Registry{URL: url})
-	if cfg.DefaultRegistry == "" {
-		cfg.DefaultRegistry = url
-	}
-	if err := settings.Save(cfg); err != nil {
+	if err := settings.Update(func(s *settings.Settings) error {
+		at, err := s.Resolve(url)
+		if err != nil {
+			return err
+		}
+		listRegistry(s, at)
+		return nil
+	}); err != nil {
 		return nil, err
 	}
 	return settingsView()
+}
+
+// listRegistry adds url to the list when it is not there, and makes it the
+// default when there is none.
+func listRegistry(s *settings.Settings, url string) {
+	if s.Find(url) == nil {
+		s.Upsert(settings.Registry{URL: url})
+	}
+	if s.DefaultRegistry == "" {
+		s.DefaultRegistry = url
+	}
 }
 
 // RemoveRegistry forgets a registry (its stored credential too).
@@ -286,12 +283,7 @@ func (s *SettingsAPI) RemoveRegistry(url string) (*SettingsView, error) {
 	}
 	resealSchedules(s.app)
 	s.signedOutManaged(settings.Normalize(url))
-	cfg, err := settings.Load()
-	if err != nil {
-		return nil, err
-	}
-	cfg.Remove(url)
-	if err := settings.Save(cfg); err != nil {
+	if err := settings.Update(func(s *settings.Settings) error { s.Remove(url); return nil }); err != nil {
 		return nil, err
 	}
 	return settingsView()
@@ -299,18 +291,16 @@ func (s *SettingsAPI) RemoveRegistry(url string) (*SettingsView, error) {
 
 // SetDefault marks a registry as the default.
 func (s *SettingsAPI) SetDefault(url string) (*SettingsView, error) {
-	cfg, err := settings.Load()
-	if err != nil {
-		return nil, err
-	}
-	if cfg.Find(url) == nil {
-		return nil, fmt.Errorf("registry %s is not configured", url)
-	}
-	if err := settings.PinRefusal(url); err != nil {
-		return nil, err
-	}
-	cfg.DefaultRegistry = settings.Normalize(url)
-	if err := settings.Save(cfg); err != nil {
+	if err := settings.Update(func(s *settings.Settings) error {
+		if s.Find(url) == nil {
+			return fmt.Errorf("registry %s is not configured", url)
+		}
+		if err := settings.PinRefusal(url); err != nil {
+			return err
+		}
+		s.DefaultRegistry = settings.Normalize(url)
+		return nil
+	}); err != nil {
 		return nil, err
 	}
 	return settingsView()
@@ -389,14 +379,18 @@ func (s *SettingsAPI) SignIn(url, token string) (*SignInResult, error) {
 	user := userViewOf(account)
 	// Sign-in implies "keep it": the registry joins the list before its
 	// token is stored, which is what makes it the self-hosted sign-in.
-	if cfg.Find(url) == nil {
-		cfg.Upsert(settings.Registry{URL: url})
-		if cfg.DefaultRegistry == "" {
-			cfg.DefaultRegistry = url
+	if err := settings.Update(func(s *settings.Settings) error {
+		if s.Find(url) != nil {
+			return nil
 		}
-		if err := settings.Save(cfg); err != nil {
-			return nil, fmt.Errorf("the PAT is valid but %s could not be added to Settings: %w", settings.DisplayOrigin(url), err)
+		// The list may have changed while the registry answered.
+		if err := s.Admit(url); err != nil {
+			return err
 		}
+		listRegistry(s, url)
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("the PAT is valid but %s could not be added to Settings: %w", settings.DisplayOrigin(url), err)
 	}
 	store, err := settings.StoreToken(url, token)
 	if err != nil {

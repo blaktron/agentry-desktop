@@ -243,12 +243,7 @@ func (p *PersistentAPI) TaskNotifications() bool {
 // SetTaskNotifications switches the desktop notifications of tasks on or
 // off, and answers how they now stand.
 func (p *PersistentAPI) SetTaskNotifications(on bool) (bool, error) {
-	st, err := settings.Load()
-	if err != nil {
-		return taskNotificationsOn(), err
-	}
-	st.TaskNotificationsOff = !on
-	if err := settings.Save(st); err != nil {
+	if err := settings.Update(func(s *settings.Settings) error { s.TaskNotificationsOff = !on; return nil }); err != nil {
 		return taskNotificationsOn(), err
 	}
 	return on, nil
