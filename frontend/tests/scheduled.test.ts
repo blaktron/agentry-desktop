@@ -179,7 +179,7 @@ test("Edit sends When only when it changed, since a changed repeat starts afresh
 });
 
 // Home's Scheduled card.
-import { asSentence, offersSignedOut, schedulePlaceLine, scheduledCardStatus } from "../src/scheduled.ts";
+import { asSentence, collectedFolderLine, offersOutputFolder, offersSignedOut, schedulePlaceLine, scheduledCardStatus } from "../src/scheduled.ts";
 
 test("the Scheduled card's line counts the schedules, or says why there is none to count", () => {
   assert.equal(scheduledCardStatus(null, null), "Reading the schedules…");
@@ -208,4 +208,14 @@ test("the signed-out choice is offered for a schedule on this computer and never
   assert.doesNotMatch(there, /signed in,|while you are signed in|output folder below/);
   assert.match(schedulePlaceLine(null, false), /on this computer, while you are signed in; it never wakes the computer/);
   assert.match(schedulePlaceLine(null, true), /on this computer, whether or not you are signed in;/);
+});
+
+test("a schedule on a runhost asks for no output folder and says where its runs are collected", () => {
+  assert.equal(offersOutputFolder(null), true);
+  assert.equal(offersOutputFolder(""), true);
+  assert.equal(offersOutputFolder("lab"), false);
+  assert.equal(collectedFolderLine("lab", "/home/me/agentry-runs"),
+    "Each run collected from lab gets its own folder in /home/me/agentry-runs, the Output folder in Settings → Runs.");
+  assert.equal(collectedFolderLine("lab", ""),
+    "Each run collected from lab gets its own folder in ~/Downloads/agentry-out. Settings → Runs → Output folder sets another.");
 });

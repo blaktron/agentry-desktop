@@ -45,7 +45,8 @@ import { attachable, attachableInAgentry, inAgentryLine, pagesOf, scanTone, tooM
 import { ServerSignIns, asConns } from "./ConnectTools";
 import { connectionBlockers, signInRecap } from "../connections";
 import { WhenStep, type Availability, type CheckState } from "./WhenStep";
-import { defaultWhen, hostedGapHeading, whenProblem, whenSpec, whenUnavailable, type WhenChoice, type WhenForm } from "../scheduled";
+import { collectedFolderLine, defaultWhen, hostedGapHeading, offersOutputFolder, whenProblem, whenSpec, whenUnavailable, type WhenChoice, type WhenForm } from "../scheduled";
+import { RevealText } from "../reveal";
 import { agentryKeyHosts, bindTypedTokens, isSourceType, shownToken, sourceBlockers, sourceRecap, tokensForRun, typedTokens, type SourceKey, type TypedToken } from "../sources";
 import { SourceQuestion } from "./SourceQuestion";
 import { SiteQuestion } from "./SiteQuestion";
@@ -953,7 +954,7 @@ export default function RunPanel({
     if (!spec) return null;
     const { timeout, turns } = limits();
     return schedules.Request.createFrom({
-      registry, ref: agentRef, outDir: outDir.trim(), task: task.trim(), files: inputs, knowledge: attached,
+      registry, ref: agentRef, outDir: offersOutputFolder(onRunhost) ? outDir.trim() : "", task: task.trim(), files: inputs, knowledge: attached,
       intake: intakeAnswers(), voice: writeInVoice, timeoutSeconds: timeout, maxTurns: turns,
       allowUnsigned: unsigned && acceptUnsigned, allowUnscanned: unscanned && acceptUnscanned, allowVulnerableMcp: vuln.send,
       signedOut: !onRunhost && when.signedOut && !!availability?.signedOut.available, destinations: sendNames(), when: spec,
@@ -2057,7 +2058,11 @@ export default function RunPanel({
                   ends. A session In Agentry has no ceilings but its idle close, so Advanced is not offered for it.
                 </p>
               )}
-              <div className="row">
+              {schedulingHere && !offersOutputFolder(onRunhost) ? (
+                <p className="muted small" style={{ margin: "2px 0 6px" }} data-collected-folder>
+                  <RevealText text={collectedFolderLine(onRunhost, defaults?.outputDir)} />
+                </p>
+              ) : <div className="row">
                 {/* Filled by the picker only: Go accepts a path a native dialog
                     returned in this process and refuses one the page typed. */}
                 <input
@@ -2072,7 +2077,7 @@ export default function RunPanel({
                 {outDir !== (defaults?.outputDir ?? "") && (
                   <Button onClick={() => setOutDir(defaults?.outputDir ?? "")} disabled={running}>Default</Button>
                 )}
-              </div>
+              </div>}
               </>)}
               {!inAgentry && !sessionInAgentry && (
                 <SendTo
