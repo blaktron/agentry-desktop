@@ -350,6 +350,42 @@ func TestRemoveConnectionsOfTakesEveryVersionOfThatQuickAgentAlone(t *testing.T)
 	}
 }
 
+// An uninstall warns of the connections it leaves behind that may stop
+// working, never of one it removes itself.
+func TestRemoveConnectionsOfNamesOnlyTheConnectionsLeftBehind(t *testing.T) {
+	v := mcpauthtest.New(t)
+	fakeVendorSeams(t, v, &memKeys{m: map[string]string{}})
+	v.AddClient("my-client", "s")
+	if err := SetOwnClient(v.URL, "my-client", "s"); err != nil {
+		t.Fatal(err)
+	}
+	home, err := Home()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := remoteOAuthManifest(v.ServerURL())
+	for _, ref := range []string{"acme/inbox@1.0.0", "acme/inbox@1.1.0", "acme/digest@2.0.0"} {
+		if _, err := connect(context.Background(), home, "", ref, digestA, m, v.ServerURL(), browserUI(v)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const warning = "; at a vendor that revokes the whole grant, these, made with the same client, stop working too: "
+	removed, err := RemoveConnectionsOf(context.Background(), "acme", "inbox")
+	if err != nil || len(removed) != 2 {
+		t.Fatalf("removed %v, %v", removed, err)
+	}
+	for _, line := range removed {
+		if _, named, _ := strings.Cut(line, warning); named != "acme/digest@2.0.0 → "+v.ServerURL() {
+			t.Errorf("the line names %q: %s", named, line)
+		}
+	}
+	// The last one leaves nothing behind.
+	removed, err = RemoveConnectionsOf(context.Background(), "acme", "digest")
+	if err != nil || len(removed) != 1 || strings.Contains(removed[0], warning) {
+		t.Fatalf("removed %v, %v", removed, err)
+	}
+}
+
 func TestTheOwnClientAskCarriesThePublishersHelpForThatServer(t *testing.T) {
 	v := mcpauthtest.New(t)
 	keys := &memKeys{m: map[string]string{}}
@@ -543,6 +579,26 @@ func TestConnectingAgainWithTheSameClientRevokesNothing(t *testing.T) {
 	}
 	if len(v.Revoked) != 0 {
 		t.Fatalf("connecting again revoked %v", v.Revoked)
+	}
+	// The replaced connection leaves the store on the record, as a removed
+	// one does.
+	audit, err := os.ReadFile(filepath.Join(home, "connections", "audit.ndjson"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var replaced []map[string]string
+	for _, line := range strings.Split(strings.TrimSpace(string(audit)), "\n") {
+		var e map[string]string
+		if err := json.Unmarshal([]byte(line), &e); err != nil {
+			t.Fatalf("%q: %v", line, err)
+		}
+		if e["action"] == "replaced" {
+			replaced = append(replaced, e)
+		}
+	}
+	if len(replaced) != 1 || replaced[0]["ref"] != refA || replaced[0]["server"] != v.ServerURL() ||
+		replaced[0]["why"] != "replaced by a new consent" || replaced[0]["revocation"] != connection.RevokeSameClient {
+		t.Fatalf("the audit log's replacements: %v\n%s", replaced, audit)
 	}
 	if _, err := openConnections(context.Background(), home, refA, digestA, m); err != nil {
 		t.Fatalf("the new connection does not work: %v", err)

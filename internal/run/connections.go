@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -98,7 +99,7 @@ type ServerConnection struct {
 	// access token alone: Connect refuses it, as its run would.
 	Unsupported string `json:"unsupported,omitempty"`
 	// SharesGrantWith names the other kept connections made with the same
-	// client at the same issuer (sharedGrant): Disconnect warns that a
+	// client at the same issuer, [] for none: Disconnect warns that a
 	// vendor such as Google ends them too.
 	SharesGrantWith []string `json:"sharesGrantWith"`
 }
@@ -172,19 +173,14 @@ func openStores(home string) stores {
 	return stores{conns: connection.Open(home, keys), clients: connection.OpenClients(home, keys), httpc: vendorHTTP()}
 }
 
-// sharedGrant names the kept connections other than c made with the same
-// client at the same issuer, "ref → server" each. Google revokes the whole
-// grant of an account to a client, not one refresh token: disconnecting one
-// connection made with the person's own client ends another made with it.
-// Removing c may end these too; removal still revokes, after a warning that
-// names them.
-func sharedGrant(all []*connection.Connection, c *connection.Connection) []string {
+// grantNames names the connections that share a grant
+// (connection.SharesGrant), "ref → server" each: removing one may end the
+// others, so a removal still revokes, after a warning that names them.
+// Never nil: the page reads a list.
+func grantNames(cs []*connection.Connection) []string {
 	out := []string{}
-	for _, o := range all {
-		if o.Key() == c.Key() || o.Client.ID == "" || o.Client.ID != c.Client.ID || o.Issuer != c.Issuer {
-			continue
-		}
-		out = append(out, o.Ref+" → "+o.Server)
+	for _, c := range cs {
+		out = append(out, c.Ref+" → "+c.Server)
 	}
 	return out
 }
@@ -247,7 +243,7 @@ func connectionsOf(store *connection.Store, ref, digest string, m *manifest.Mani
 			sc.Issuer, sc.Label, sc.Client = c.Issuer, c.Label, c.Client.Kind
 			sc.Granted = append([]string{}, c.Scopes...)
 			sc.CreatedAt, sc.LastUsedAt = c.CreatedAt, c.LastUsedAt
-			sc.SharesGrantWith = sharedGrant(all, c)
+			sc.SharesGrantWith = grantNames(connection.SharesGrant(all, c))
 		}
 		out.Servers = append(out.Servers, sc)
 	}
@@ -364,12 +360,11 @@ func consentAndKeep(ctx context.Context, home, regURL string, k connection.Key, 
 	old, gerr := store.Get(k)
 	switch {
 	case gerr != nil || old == nil:
-	case old.Client.ID == g.Client.ID && old.Issuer == g.Discovery.Server.Issuer:
-		// The same client at the same issuer: revoking the old refresh
-		// token would end the grant just made at a vendor that revokes the
-		// whole grant (Google), and every other connection made with that
-		// client. Put replaces the record and its secret; nothing is
-		// revoked.
+	case old.MadeWith(g):
+		// Put replaces the record and its secret; nothing is revoked, since
+		// that would end the grant just made at a vendor that revokes the
+		// whole grant.
+		store.RecordReplaced(old, "replaced by a new consent")
 		if ui.Say != nil {
 			ui.Say("The previous connection is replaced. It was made with the same client, so it is not revoked at the vendor: that would end the new one too.")
 		}
@@ -499,7 +494,7 @@ func KeptConnections() ([]KeptConnection, []KeptClient, error) {
 			CreatedAt: c.CreatedAt, LastUsedAt: c.LastUsedAt, KeptIn: c.SecretIn,
 		}
 		k.State, k.Broken = stateOf(c)
-		k.SharesGrantWith = sharedGrant(list, c)
+		k.SharesGrantWith = grantNames(connection.SharesGrant(list, c))
 		conns = append(conns, k)
 	}
 	cs, err := connection.OpenClients(home, nil).List()
@@ -529,7 +524,8 @@ func Disconnect(ctx context.Context, ref, digest, server string) (string, error)
 
 // RemoveConnectionsOf removes the connections of every version of ns/name,
 // revoking each where the vendor offers that: an uninstalled QuickAgent's
-// connections go with it. It returns one line per removal.
+// connections go with it. It returns one line per removal, which names the
+// connections left behind that a vendor revoking the whole grant ends too.
 func RemoveConnectionsOf(ctx context.Context, ns, name string) ([]string, error) {
 	home, err := Home()
 	if err != nil {
@@ -541,7 +537,12 @@ func RemoveConnectionsOf(ctx context.Context, ns, name string) ([]string, error)
 	if err != nil {
 		return nil, err
 	}
-	var out []string
+	type removal struct {
+		conn    *connection.Connection
+		outcome string
+	}
+	var removed []removal
+	gone := map[connection.Key]bool{}
 	var errs []error
 	for _, c := range list {
 		if !profile.RefMatches(c.Ref, ns+"/"+name) {
@@ -554,9 +555,15 @@ func RemoveConnectionsOf(ctx context.Context, ns, name string) ([]string, error)
 			errs = append(errs, rerr)
 			continue
 		}
-		line := fmt.Sprintf("removed the connection of %s to %s (revocation: %s)", c.Ref, c.Server, outcome)
-		if shared := sharedGrant(list, c); outcome == connection.RevokeDone && len(shared) > 0 {
-			line += "; at a vendor that revokes the whole grant, these, made with the same client, stop working too: " + strings.Join(shared, ", ")
+		removed = append(removed, removal{c, outcome})
+		gone[c.Key()] = true
+	}
+	var out []string
+	for _, r := range removed {
+		line := fmt.Sprintf("removed the connection of %s to %s (revocation: %s)", r.conn.Ref, r.conn.Server, r.outcome)
+		left := slices.DeleteFunc(connection.SharesGrant(list, r.conn), func(o *connection.Connection) bool { return gone[o.Key()] })
+		if r.outcome == connection.RevokeDone && len(left) > 0 {
+			line += "; at a vendor that revokes the whole grant, these, made with the same client, stop working too: " + strings.Join(grantNames(left), ", ")
 		}
 		out = append(out, line)
 	}
