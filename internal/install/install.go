@@ -464,12 +464,8 @@ func (e *Engine) prepare(ctx context.Context, regURL, ref, target, dir string, a
 		// Confirm, unscanned only behind acceptUnscanned — the plan carries
 		// the state either way.
 	default: // mismatch, unverifiable
-		hint := ""
-		if att.KeyRotated {
-			hint = " (the registry advertises signing key ids you have not pinned — re-pin deliberately if this rotation is expected)"
-		}
-		return nil, fmt.Errorf("attestation %s for %s/%s@%s: %s%s — refusing to install",
-			att.State, res.Namespace, res.Name, res.Version, att.Detail, hint)
+		return nil, fmt.Errorf("attestation %s for %s/%s@%s: %s — refusing to install",
+			att.State, res.Namespace, res.Name, res.Version, att.Detail)
 	}
 
 	// The resolve response's manifest is not covered by the digest or the

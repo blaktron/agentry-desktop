@@ -41,6 +41,8 @@ import (
 
 	"github.com/blaktron/agentry-desktop/internal/mcpview"
 	"github.com/blaktron/agentry-desktop/internal/settings"
+
+	"github.com/blaktron/agentry-desktop/internal/registry"
 )
 
 // fakeRegistry is one test registry serving a single agent version.
@@ -57,6 +59,9 @@ type fakeRegistry struct {
 	signer *ecdsa.PrivateKey
 	// envelopeSigner actually signs the envelope (differs in the bad-key test).
 	envelopeSigner *ecdsa.PrivateKey
+	// keyID is the id the key set and the envelope name the key by;
+	// "test-key-1" when empty.
+	keyID string
 	// unsigned makes the attestation endpoint 404.
 	unsigned bool
 	// omitAttURL makes the resolve result carry no attestationUrl, so the
@@ -140,12 +145,15 @@ func startRegistry(t *testing.T, f *fakeRegistry) string {
 	if f.envelopeSigner == nil {
 		f.envelopeSigner = f.signer
 	}
+	if f.keyID == "" {
+		f.keyID = "test-key-1"
+	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/.well-known/agentry/signing-keys.json", func(w http.ResponseWriter, _ *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"keys": []map[string]string{{
-				"keyId": "test-key-1", "algorithm": "ecdsa-p256-sha256",
+				"keyId": f.keyID, "algorithm": "ecdsa-p256-sha256",
 				"publicKeyPem": pubPEM(t, f.signer),
 			}},
 		})
@@ -195,7 +203,7 @@ func startRegistry(t *testing.T, f *fakeRegistry) string {
 		_ = json.NewEncoder(w).Encode(attest.DSSEEnvelope{
 			PayloadType: attest.PayloadType,
 			Payload:     base64.StdEncoding.EncodeToString(payload),
-			Signatures:  []attest.DSSESignature{{KeyID: "test-key-1", Sig: base64.StdEncoding.EncodeToString(sig)}},
+			Signatures:  []attest.DSSESignature{{KeyID: f.keyID, Sig: base64.StdEncoding.EncodeToString(sig)}},
 		})
 	})
 
@@ -302,8 +310,34 @@ func TestInstallRefusesWrongKeySignature(t *testing.T) {
 	if err == nil {
 		t.Fatal("a signature from an unadvertised key was accepted")
 	}
-	if !strings.Contains(err.Error(), "attestation") || !strings.Contains(err.Error(), "refusing to install") {
-		t.Fatalf("refusal reason = %v", err)
+	// The refusal is the verification's own reason, whole and with nothing
+	// added: it says what changed in the registry's keys and what to do.
+	att := registry.VerifyAttestation(context.Background(), reg, "", "/att", f.digest)
+	if want := "attestation " + string(att.State) + " for acme/demo@1.0.0: " + att.Detail + " — refusing to install"; att.Detail == "" || err.Error() != want {
+		t.Fatalf("refusal = %v\nwant      %s", err, want)
+	}
+}
+
+// TestInstallRefusalAfterAKeyChangeIsTheVerificationsOwn: a release signed
+// by a key the registry added since the pins were made is refused with the
+// verification's account of the change, and no second advice after it.
+func TestInstallRefusalAfterAKeyChangeIsTheVerificationsOwn(t *testing.T) {
+	isolate(t)
+	f := &fakeRegistry{signer: newKey(t)}
+	reg := startRegistry(t, f)
+	e := NewEngine()
+	if _, err := e.Prepare(context.Background(), reg, "acme/demo", "claude-skill", t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	f.signer, f.keyID = newKey(t), "test-key-2"
+	f.envelopeSigner = f.signer
+	_, err := e.Prepare(context.Background(), reg, "acme/demo", "claude-skill", t.TempDir())
+	att := registry.VerifyAttestation(context.Background(), reg, "", "/att", f.digest)
+	if !att.KeyRotated || att.Detail == "" {
+		t.Fatalf("fixture: the keys did not change since the pin: %+v", att)
+	}
+	if want := "attestation " + string(att.State) + " for acme/demo@1.0.0: " + att.Detail + " — refusing to install"; err == nil || err.Error() != want {
+		t.Fatalf("refusal = %v\nwant      %s", err, want)
 	}
 }
 

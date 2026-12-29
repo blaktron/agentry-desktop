@@ -167,7 +167,10 @@ const report = {
 };
 const prov = unscanned
   ? { state: "unscanned", detail: "the registry admitted this version without a scan: no findings, no report and no attestation stand behind it" }
-  : { state: "verified", keyId: "a1b2c3d4", detail: "DSSE verified", rulesetVersion: "2026.09.1", judgeModel: "claude-sonnet-5-5" };
+  : {
+    state: "verified", keyId: "a1b2c3d4", detail: "DSSE verified", rulesetVersion: "2026.09.1", judgeModel: "claude-sonnet-5-5",
+    ...(location.hash === "#agent-retired-key" ? { keyRetired: true, keyRetiredAt: "2026-09-20T10:00:00Z" } : {}),
+  };
 // The Library's three sections: two installs this
 // app manages, a run consent the CLI wrote into the same file, and a record
 // whose directory is gone.

@@ -367,6 +367,7 @@ const states = [
   { name: "install-mcp-env", url: "/modals.html#install-mcp-env", note: "the install review: each declared server's pin, tools and plain env", click: "button:has-text('Verify')" },
   { name: "install-unscanned", url: "/modals.html#install-unscanned", note: "the install wizard's review of a release admitted without a scan: the mark and the consent", click: "button:has-text('Verify')" },
   { name: "agent-unscanned", url: "/pages.html#agent-unscanned", note: "the agent page's provenance tab: the unscanned badge and the mark on the card", locator: '[data-preview="agent"]', click: '[data-preview="agent"] button.tab:has-text("provenance")' },
+  { name: "agent-retired-key", url: "/pages.html#agent-retired-key", note: "the agent page's provenance tab for a release signed by a key the registry has since retired: verified, and the note beside it", locator: '[data-preview="agent"]', click: '[data-preview="agent"] button.tab:has-text("provenance")', expectText: ["DSSE-signed", "signed by a retired key (retired 2026-09-20)"] },
   { name: "agent-unscanned-report", url: "/pages.html#agent-unscanned", note: "the agent page's report tab: unscanned as its own verdict, never 'scanned, 0 findings'", locator: '[data-preview="agent"]', click: '[data-preview="agent"] button.tab:has-text("security report")' },
   // The agent page's one-click Install: the
   // four states of the one button, and the wizard behind its link.

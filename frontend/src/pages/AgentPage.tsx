@@ -17,6 +17,7 @@ import RunPanel from "./RunPanel";
 import { ChangedInstallNotice } from "./ChangedInstall";
 import type { ChangedInstall } from "../changedInstall";
 import { advisoryWords, serverCheck } from "../advisory";
+import { retiredNote } from "../attestation";
 import ToolsPanel from "./ToolsPanel";
 import { BrowserOpenURL } from "../host";
 import { heldForm, offersEdit } from "../edit";
@@ -533,6 +534,7 @@ export default function AgentPage({
               {prov?.state === "verified" && (
                 <>
                   <div className="kv"><span className="k">signing key</span><span className="mono">{prov.keyId}</span></div>
+                  {retiredNote(prov) && <div className="kv"><span className="k">note</span>{retiredNote(prov)}</div>}
                   {prov.rulesetVersion && <div className="kv"><span className="k">scanned with</span>ruleset {prov.rulesetVersion}{prov.judgeModel ? `, judge ${prov.judgeModel}` : ""}</div>}
                   <p className="muted small">
                     The DSSE signature covers the digest the registry declares for this version.

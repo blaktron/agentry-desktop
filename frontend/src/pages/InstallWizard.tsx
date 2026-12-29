@@ -8,6 +8,7 @@ import * as InstallAPI from "../../bindings/github.com/blaktron/agentry-desktop/
 import { ChooseDirectory } from "../../bindings/github.com/blaktron/agentry-desktop/internal/app/app";
 import * as install from "../../bindings/github.com/blaktron/agentry-desktop/internal/install/models";
 import { DeclaredServersTable, ErrorBox, SignedBadge, Spinner, fmtBinaryBytes, shortDigest, useDialog } from "../ui";
+import { retiredNote } from "../attestation";
 import { secretsRow } from "../requiredKeys";
 import { browserCap, browserLine } from "../browser";
 import { acceptSentence } from "../installConsent";
@@ -162,6 +163,9 @@ export default function InstallWizard({
                   ? <span>DSSE signature valid (key <span className="mono">{plan.attestation.keyId}</span>){plan.attestation.rulesetVersion ? ` — scanned with ruleset ${plan.attestation.rulesetVersion}` : ""}</span>
                   : <span>{plan.attestation.state}: {plan.attestation.detail}</span>}
               </div>
+              {plan.attestation.state === "verified" && retiredNote(plan.attestation) && (
+                <div className="kv"><span className="k">note</span><span>{retiredNote(plan.attestation)}</span></div>
+              )}
               <div className="kv"><span className="k">destination</span><span className="mono">{plan.paths.dest}</span></div>
               {plan.paths.agentsMd && <div className="kv"><span className="k">updates</span><span className="mono">{plan.paths.agentsMd}</span></div>}
               {plan.prevVersion && <div className="kv"><span className="k">installed here</span><span className="mono">{plan.prevVersion}</span></div>}
