@@ -50,6 +50,14 @@ const harness = {
   error: "harness: the model answered 503‮", ref: "acme/agent@1.2.0", outDir: "/home/me/out", receiptsDir: "/home/me/out/receipts",
 } as unknown as app.RunResultView;
 
+test("why it stopped is a sentence of its own, its names drawn as code", async () => {
+  const failure = failureOf(localFailureInput({ ...harness, reason: { code: "exec-not-provided", names: ["git"] } } as unknown as app.RunResultView))!;
+  const node = await render(React.createElement(FailedRunView, { failure }));
+  const why = node.querySelector("[data-run-reason]");
+  assert.equal(text(why), "This QuickAgent needs git, which runs on this computer do not provide.");
+  assert.deepEqual(Array.from(why!.querySelectorAll("code")).map(text), ["git"]);
+});
+
 test("a failed run shows its class, its meaning, its cause and its receipts, with Run again, Open folder and Report", async () => {
   const failure = failureOf(localFailureInput(harness))!;
   const acted: string[] = [];

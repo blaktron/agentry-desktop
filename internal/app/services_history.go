@@ -125,6 +125,9 @@ func recordLocal(ctx context.Context, app *App, kind string, l *liveRun, ref str
 		}
 	} else if err != nil && outcome == runhistory.OutcomeError {
 		e.Cause = err.Error()
+		if refused := run.Refused(l.id, ref, err); refused != nil {
+			e.ExitCode, e.ExitClass, e.Reason = refused.ExitCode, refused.ExitClass, refused.Reason
+		}
 	}
 	// A chat ends by the person's End or its idle timeout, with its dialog
 	// in front: listed, never raised.

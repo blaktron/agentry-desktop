@@ -176,7 +176,8 @@ type RunLine struct {
 }
 
 // RunEnded is how a run on this computer ended: its id, and either its
-// result or, when the run ended with no result, the error. The page that
+// result or, when the run ended with no result, the error, with the refusal
+// it names where it names one (refusedView). The page that
 // started the run takes the same from the call's own return; the event is
 // for a page following a run it did not start (one the Agentry Helper or an
 // agent started), which has no call to wait on.
@@ -187,9 +188,10 @@ type RunEnded struct {
 }
 
 // emitRunEnded reports the end of run id, whose call returned view and err.
-func (r *RunAPI) emitRunEnded(id string, view *RunResultView, err error) {
+func (r *RunAPI) emitRunEnded(id, ref string, view *RunResultView, err error) {
 	e := RunEnded{RunID: id, Result: view}
 	if err != nil {
+		e.Result = refusedView(id, ref, err)
 		e.Error = err.Error()
 	}
 	emitEvent(r.app, eventRunEnded, e)

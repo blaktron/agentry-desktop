@@ -6,6 +6,7 @@ import type * as app from "../bindings/github.com/blaktron/agentry-desktop/inter
 import type { JobProgress, Tone } from "./jobProgress";
 import type { RunStatus } from "./runStatus";
 import { MAX_RUN_LOG_LINES, addLine, droppedNote, logLines } from "./runLog";
+import { HERE, reasonLine } from "./runReason";
 
 /** How far a run on this computer has got, as Go reports it
  *  (runner:run-progress, RunAPI's RunProgress): the report every job carries,
@@ -103,14 +104,21 @@ export function stopAsked(r: LocalRun): LocalRun {
   return r.over ? r : { ...r, stopping: true };
 }
 
+/** How a run ended: the line, its tone and, for a failure whose reason has a
+ *  sentence, that sentence (ReasonText draws it), which then stands for the
+ *  exit class's meaning. */
+export type Outcome<T = Exclude<Tone, "">> = { line: string; tone: T; reason?: string };
+
 /** How a run that produced a result ended, as its result view's headline
  *  says it: stopped, finished, blocked, or failed, by its exit class's name
- *  and meaning (the CLI's table, which Go hands over). A chat's result says
- *  it the same way. */
-export function headlineOf(result: app.RunResultView, stopped = false): { line: string; tone: Exclude<Tone, ""> } {
+ *  and why, from the run's reason, else the class's meaning (the CLI's
+ *  table, which Go hands over). A chat's result says it the same way. */
+export function headlineOf(result: app.RunResultView, stopped = false): Outcome {
   if (stopped) return { line: "You stopped the run. Its receipts are written as far as it got.", tone: "warn" };
   if (result.status === "ok") return { line: "Finished.", tone: "ok" };
   if (result.exitClass === "blocked") return { line: blockedLine(result), tone: "warn" };
+  const reason = reasonLine(result.reason, result.ranOn?.name ? `on ${result.ranOn.name}` : HERE);
+  if (reason) return { line: `Failed (${result.exitClass || `exit ${result.exitCode}`}).`, tone: "bad", reason };
   if (result.exitClass && result.exitClassMeaning) {
     return { line: `Failed (${result.exitClass}): ${result.exitClassMeaning.trim().replace(/\.?$/, ".")}`, tone: "bad" };
   }
@@ -132,20 +140,13 @@ export function blockedLine(result: Pick<app.RunResultView, "reason" | "error">)
       ? `Blocked: the QuickAgent could not do the task with what this run had. It said: ${said}`
       : "Blocked: the QuickAgent could not do the task with what this run had. Its output says why.";
   }
-  switch (result.reason?.detail) {
-    case "tools-unrecorded":
-      return "Blocked: the runner's tools could not write this run's output folder, so the QuickAgent read no input and wrote no report.";
-    case "inputs-unread":
-      return "Blocked: the runner's tools could not read this run's inputs, so the QuickAgent could not do its task.";
-    case "report-unwritten":
-      return "Blocked: the runner's tools could not write this run's report, so the QuickAgent could not finish its task.";
-  }
-  return "Blocked: the runner's tools failed this run, so the QuickAgent could not do its task.";
+  const why = result.reason?.code === "runner-blocked" ? reasonLine(result.reason) : null;
+  return `Blocked: ${lowerFirst(why ?? "The runner's tools failed this run, so the QuickAgent could not do its task.")}`;
 }
 
 /** How the run ended, in the card's line and tone; "" while it runs. A run
  *  stopped before the engine started has no receipts to speak of. */
-export function outcome(r: LocalRun): { line: string; tone: Tone } {
+export function outcome(r: LocalRun): Outcome<Tone> {
   if (!r.over) return { line: "", tone: "" };
   if (r.result) return headlineOf(r.result, r.stopped);
   if (r.stopped) return { line: "You stopped the run before the QuickAgent started.", tone: "warn" };

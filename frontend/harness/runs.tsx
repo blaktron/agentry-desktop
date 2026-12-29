@@ -14,6 +14,10 @@
 //   #run-finished     the dialog once it is over: the result first, the
 //                     files, Run details; Back to the setup and Dismiss
 //   #run-failed       a run that ended with no result: Go's words, the log
+//   #run-refused      a run refused before it started, because this computer's
+//                     policy does not provide a command it needs: why, by
+//                     name, and no folder
+//   #run-refused-card the same, as its card
 //   #run-hostile      a finished run whose result, files and log carry raw
 //                     HTML, a script, an image and a right-to-left override:
 //                     all drawn as text
@@ -36,6 +40,7 @@
 //   #hosted-finished    the dialog once it is over: the result first, the
 //                       files, Run details with the receipt's knowledge line
 //   #hosted-failed      over, failed, with no receipt kept
+//   #hosted-refused     over, refused for an input the malware check stopped
 //   #hosted-hostile     over, its result and files carrying hostile
 //                       markdown and a right-to-left override: all text
 //   #hosted-lost        the app lost touch while it was still going:
@@ -143,6 +148,12 @@ hosted.failed = {
   exitClass: "agent-error", settledCredits: 3, receiptKept: false, capabilitiesEnforced: {}, knowledge: [], knowledgeLine: "",
   attestationState: "", resultJson: "", outputs: [],
 };
+hosted.refused = {
+  ...hosted.failed, statusLine: "the platform's own verification refused this release before it ran — the credits it held were refunded",
+  outcome: "refused", outcomeLine: "the platform's own verification refused this release before it ran — the credits it held were refunded",
+  exitClass: "policy", exitClassMeaning: "refused by the operator policy or a missing secret before the agent started",
+  reason: { code: "input-refused", detail: "malware" }, settledCredits: 0, settled: false, receiptKept: true,
+};
 hosted.hostile = {
   ...hosted.finished,
   resultJson: JSON.stringify(
@@ -212,6 +223,12 @@ const result = {
   inputTokens: 48_210, outputTokens: 3_904, costUsd: 0, wallMs: 134_000, turns: 7, attestationState: "verified",
   policy: { path: "/home/chris/.agentry/runner/policy.yaml", source: "default", sha256: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08" },
 };
+// Refused before the engine started, so with no folder and no receipts.
+const refused = {
+  status: "error", exitCode: 11, exitClass: "policy", exitClassMeaning: "refused by the operator policy or a missing secret before the agent started",
+  error: "refused by policy: manifest declares exec command(s) git, jq that this machine's policy does not catalogue: add each to exec.packages (command: apk package, or busybox for an applet the runner image already has)",
+  reason: { code: "exec-not-provided", names: ["git", "jq"] }, runId: RUN_ID, ref: REF, digest: "", resultJson: "", outDir: "", receiptsDir: "",
+};
 const outputs = {
   files: hostile
     ? [
@@ -279,6 +296,7 @@ g.go = { app: {
       // A line of another run, which the flow must never show.
       setTimeout(() => fire("runner:run-line", { runId: "0thr0000", line: "A LINE OF ANOTHER RUN" }), 70);
       if (hash === "run-finished" || hostile) setTimeout(() => resolve(result), 160);
+      else if (hash.startsWith("run-refused")) setTimeout(() => resolve(refused), 160);
       else if (hash === "run-failed") setTimeout(() => reject("gateway/docker environment: the docker daemon did not answer: Cannot connect to the Docker daemon at unix:///var/run/docker.sock"), 160);
       else if (hash === "run-stopped") stop = () => setTimeout(() => resolve(result), 40);
     }),
@@ -299,7 +317,7 @@ g.go = { app: {
     StarQuickAgent: async () => {},
     StartHostedRun: async () => {
       const first = hash === "hosted-queued" ? hosted.queued : hosted.running;
-      if (hash === "hosted-finished" || hash === "hosted-failed" || hash === "hosted-lost" || hash === "hosted-hostile") {
+      if (hash === "hosted-finished" || hash === "hosted-failed" || hash === "hosted-refused" || hash === "hosted-lost" || hash === "hosted-hostile") {
         setTimeout(() => fire("runner:hosted-run", hosted[hash.slice("hosted-".length)]), 120);
       }
       return { run: first };
@@ -487,7 +505,7 @@ function Shell({ children }: { children: React.ReactNode }) {
 
 function Preview() {
   const [corner, setCorner] = useState<HTMLElement | null>(null);
-  const card = hash === "run-card" || hash === "run-card-status" || hash === "run-stopped" || hash === "run-card-stacked" || hash === "run-queue" || hash === "runs-many" || hash === "hosted-card-stacked";
+  const card = hash === "run-card" || hash === "run-card-status" || hash === "run-stopped" || hash === "run-refused-card" || hash === "run-card-stacked" || hash === "run-queue" || hash === "runs-many" || hash === "hosted-card-stacked";
   return (
     <CornerHost.Provider value={corner}>
       <div data-preview="runs">

@@ -90,6 +90,19 @@ test("the bug report starts from the facts, never the task or the result", () =>
   assert.equal(sentence(""), "");
 });
 
+test("why it stopped stands in the facts and the report, wherever the run ran", () => {
+  const reason = { code: "exec-not-provided", names: ["git", "jq"] };
+  const said = (where: string) => `This QuickAgent needs \`git\` and \`jq\`, which runs ${where} do not provide.`;
+  const here = failureOf(localFailureInput({ ...harness, reason } as unknown as app.RunResultView))!;
+  assert.equal(here.reason, said("on this computer"));
+  assert.match(reportText(here, "ab12cd34"), /Why: This QuickAgent needs `git` and `jq`/);
+  const row = { id: "ab12cd34", kind: "run", where: "here", runhost: "lab", outcome: "error", exitClass: "policy", reason } as unknown as app.RecentRunView;
+  assert.equal(failureOf(rowFailureInput(row))!.reason, said("on lab"));
+  const run = { id: "r", ref: "acme/agent@1.2.0", status: "finished", outcome: "refused", exitClass: "policy", reason } as unknown as app.HostedRunView;
+  assert.equal(failureOf(hostedFailureInput(run))!.reason, said("In Agentry"));
+  assert.equal(failureOf(localFailureInput(harness))!.reason, "");
+});
+
 test("a run an organization's managed settings refused shows the engine's sentence as its cause", () => {
   const sentence = "Scheduled runs are forbidden by acme's managed settings (schedules)";
   const refused = {

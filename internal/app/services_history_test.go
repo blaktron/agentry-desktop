@@ -15,6 +15,7 @@ import (
 
 	"github.com/blaktron/agentry-cli/pkg/configdir"
 	"github.com/blaktron/agentry-cli/pkg/examiner"
+	"github.com/blaktron/agentry-cli/pkg/runner/engine"
 	"github.com/blaktron/agentry-cli/pkg/runner/policy"
 	"github.com/blaktron/agentry-cli/pkg/runner/receipt"
 	"github.com/zalando/go-keyring"
@@ -661,6 +662,35 @@ func TestAFailedRunsReasonReachesItsViews(t *testing.T) {
 	}
 	if !reflect.DeepEqual(rec.Run.Reason, want) {
 		t.Fatalf("the run page's reason: %+v", rec.Run.Reason)
+	}
+
+	// Refused before the engine started: the run has no envelope, and its
+	// error names the class and the reason. The page gets the same result, with
+	// no folder; the history the same row; and a page that follows a run it did
+	// not start the same end.
+	refuse := flowAPI(t, func(context.Context, run.Request, io.Writer) (*run.Result, error) {
+		return nil, engine.Classify(engine.ExitPolicy, receipt.WithReason(errors.New("refused by policy"), said.Code, "", said.Names...))
+	})
+	refuse.newRunID = func() (string, error) { return "ab12cd35", nil }
+	if v, err = runAgent(refuse); err != nil {
+		t.Fatal(err)
+	}
+	if v.Status != "error" || v.ExitClass != "policy" || v.Error != "refused by policy" || v.OutDir != "" || v.RunID != "ab12cd35" || !reflect.DeepEqual(v.Reason, want) {
+		t.Fatalf("the refused run's view: %+v", v)
+	}
+	if rec, err = (&RunAPI{app: &App{ctx: context.Background()}}).RecordedRun("ab12cd35"); err != nil {
+		t.Fatal(err)
+	}
+	if rec.Run.ExitClass != "policy" || rec.Run.Cause != "refused by policy" || rec.Run.Outcome != runhistory.OutcomeError || !reflect.DeepEqual(rec.Run.Reason, want) {
+		t.Fatalf("the refused run's row: %+v", rec.Run)
+	}
+	// An error that names no reason still ends the call as an error.
+	broken := flowAPI(t, func(context.Context, run.Request, io.Writer) (*run.Result, error) {
+		return nil, errors.New("the docker daemon did not answer")
+	})
+	broken.newRunID = func() (string, error) { return "ab12cd36", nil }
+	if v, err = runAgent(broken); err == nil || v != nil {
+		t.Fatalf("an unexplained failure: view %+v, err %v", v, err)
 	}
 
 	var h hostedrun.Run

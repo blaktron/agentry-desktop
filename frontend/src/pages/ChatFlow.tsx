@@ -11,8 +11,8 @@
 // Every string the chat carries (the conversation, the log, the error, the
 // result) is drawn as text. One chat per app.
 import { useEffect, useRef, useState } from "react";
-import { headlineOf } from "../localRun";
-import { hostedHeadline, hostedTone, lostTouch } from "../hostedRun";
+import { type Outcome, headlineOf } from "../localRun";
+import { hostedHeadline, hostedReason, hostedTone, lostTouch } from "../hostedRun";
 import { CornerCard, LogPane } from "../progress";
 import {
   type RunSetup, backToChatSetup, dismissChat, endChat, followHostedRunAgain, showChat, useChat,
@@ -51,13 +51,14 @@ export default function ChatFlow({ onBackToSetup, initialMinimized }: {
   const title = c.over ? `Chat with ${c.ref}${where}: it is over` : `Chat with ${c.ref}${where}`;
 
   if (minimized) {
-    const { line, tone } = c.over ? outcome(c) : { line: stateLine(c), tone: "" as const };
+    const { line, tone, reason } = c.over ? outcome(c) : { line: stateLine(c), tone: "" as const };
     return (
       <CornerCard
         label={`Chat with ${c.ref}${where}`}
         running={!c.over}
         title={title}
         line={line}
+        reason={reason}
         tone={tone}
         actions={<>
           {!c.over && !c.starting && (
@@ -127,9 +128,9 @@ function queued(c: ChatRecord): boolean {
 }
 
 // outcome is how the chat ended, in the card's line and tone.
-function outcome(c: ChatRecord): { line: string; tone: "ok" | "warn" | "bad" } {
+function outcome(c: ChatRecord): Outcome {
   if (c.kind === "hosted" && c.run) {
-    return { line: hostedHeadline(c.run), tone: hostedTone(c.run) };
+    return { line: hostedHeadline(c.run), tone: hostedTone(c.run), reason: hostedReason(c.run) };
   }
   if (c.result) return headlineOf(c.result);
   return { line: c.chat.turns === 0 && !c.chat.ended ? "The chat did not start." : "The chat ended with no result.", tone: "bad" };
@@ -145,6 +146,7 @@ function ChatResult({ c }: { c: ChatRecord }) {
       <RunResultView
         runId={run.id}
         headline={hostedHeadline(run)}
+        reason={hostedReason(run)}
         tone={hostedTone(run)}
         error={run.downloadError || undefined}
         resultJson={run.resultJson ?? ""}
@@ -155,13 +157,15 @@ function ChatResult({ c }: { c: ChatRecord }) {
       </RunResultView>
     );
   }
+  const { line, tone, reason } = outcome(c);
   if (c.kind === "local" && c.result) {
     const r = c.result;
     return (
       <RunResultView
         runId={r.runId}
-        headline={headlineOf(r).line}
-        tone={headlineOf(r).tone}
+        headline={line}
+        reason={reason}
+        tone={tone}
         error={r.error || undefined}
         resultJson={r.resultJson}
         knowledge={r.knowledge}
@@ -172,7 +176,6 @@ function ChatResult({ c }: { c: ChatRecord }) {
       </RunResultView>
     );
   }
-  const { line, tone } = outcome(c);
   return (
     <>
       <h3 className={`run-outcome run-outcome-${tone}`}>{line}</h3>

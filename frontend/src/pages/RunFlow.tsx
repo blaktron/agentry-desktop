@@ -28,6 +28,7 @@ import * as RunAPI from "../../bindings/github.com/blaktron/agentry-desktop/inte
 import { failureOf, localFailureInput, reportText } from "../failedRun";
 import { type LocalRun, type QueuedRun, headlineOf, outcome, queuedLine, runsCardShown, runsCardTitle, shownLog, WAITING_SHOWN, waitingShown } from "../localRun";
 import { BytesBar, CornerCard, ProgressView, RunStatusLine, StepBar, StopButton } from "../progress";
+import { ReasonText } from "../reasonText";
 import { type RunSetup, backToSetup, cancelQueuedRun, dismissLocalRun, showLocalRun, stopLocalRun, useLocalRun } from "../runs";
 import { Button } from "../ui";
 import { bytesProgress, stepProgress } from "../bytesProgress";
@@ -123,6 +124,7 @@ function RunsCard({ runs, queue }: { runs: LocalRun[]; queue: QueuedRun[] }) {
                 <div className="grow">
                   <strong>{r.ref}</strong>
                   <div className={`small run-outcome-${o.tone || "bad"}`}>{o.line}</div>
+                  {o.reason && <div className="small" data-run-reason><ReasonText text={o.reason} /></div>}
                 </div>
                 <Button onClick={() => dismissLocalRun(r.runId ?? undefined)}>Dismiss</Button>
                 <Button variant="primary" onClick={() => showLocalRun(r.runId ?? undefined)}>Open</Button>
@@ -170,8 +172,11 @@ function FollowedRun({ onBackToSetup, onRunAgain, onReport, initialMinimized, ca
   if (cardElsewhere && followed.minimized) return null;
 
   const running = !r.over;
-  const { line, tone } = outcome(r);
+  const { line, tone, reason } = outcome(r);
   const res = r.result;
+  // A run refused before it started has a result with no folder: there are
+  // no files, no receipts and no details to show, only why.
+  const kept = !!res?.outDir;
   const back = () => {
     const s = backToSetup();
     if (s) onBackToSetup(s);
@@ -218,9 +223,10 @@ function FollowedRun({ onBackToSetup, onRunAgain, onReport, initialMinimized, ca
       stop={{ label: "Stop the run", cardLabel: "Stop", stopping: r.stopping, onStop: () => void stopLocalRun(r.runId ?? undefined) }}
       log={shownLog(r)}
       line={line}
+      reason={reason}
       tone={tone}
       error={failed ? null : r.error}
-      outcome={res ? (
+      outcome={res && kept ? (
         <RunResultView
           runId={res.runId}
           headline={headlineOf(res, r.stopped).line}
@@ -235,7 +241,7 @@ function FollowedRun({ onBackToSetup, onRunAgain, onReport, initialMinimized, ca
           <LocalRunDetails result={res} log={shownLog(r)} />
         </RunResultView>
       ) : failed || undefined}
-      logInOutcome={!!res}
+      logInOutcome={kept}
       actions={s.setup ? <Button onClick={back}>Back to the setup</Button> : undefined}
     />
   );

@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type * as app from "../bindings/github.com/blaktron/agentry-desktop/internal/app/models";
-import { MAX_RUN_LOG_LINES, droppedNote, failed, shownLog, finished, outcome, queuedLine, starting, stopAsked, withLine, withProgress, type RunProgress } from "../src/localRun.ts";
+import { MAX_RUN_LOG_LINES, droppedNote, failed, shownLog, finished, headlineOf, outcome, queuedLine, starting, stopAsked, withLine, withProgress, type RunProgress } from "../src/localRun.ts";
 
 const report = (runId: string, ref: string, turns = 0): RunProgress => ({
   runId, ref, startedAt: 1, timeoutSeconds: 900, maxTurns: 60, turns, inputTokens: 0, outputTokens: 0, prepared: true,
@@ -99,6 +99,21 @@ test("a blocked run says who stopped it, as a warning", () => {
   assert.match(outcome(finished(begun, blocked(undefined))).line, /failed this run/);
   // Any other failure is still the error it was.
   assert.deepEqual(outcome(finished(begun, result("r1", "error", 14))), { line: "Failed (exit 14).", tone: "bad" });
+});
+
+// A failure whose reason has a sentence says that in place of the class's
+// meaning, and one whose reason this app does not know reads as before.
+test("a failed run says why it stopped, on the card and in its headline", () => {
+  const refused = (reason: unknown, ranOn?: unknown) => ({
+    ...result("r1", "error", 11), exitClass: "policy", exitClassMeaning: "refused by the operator policy or a missing secret before the agent started", reason, ranOn,
+  }) as unknown as app.RunResultView;
+  const git = { code: "exec-not-provided", names: ["git"] };
+  assert.deepEqual(headlineOf(refused(git)), { line: "Failed (policy).", tone: "bad", reason: "This QuickAgent needs `git`, which runs on this computer do not provide." });
+  assert.equal(headlineOf(refused(git, { name: "lab" })).reason, "This QuickAgent needs `git`, which runs on lab do not provide.");
+  const plain = { line: "Failed (policy): refused by the operator policy or a missing secret before the agent started.", tone: "bad" };
+  assert.deepEqual(headlineOf(refused({ code: "a-later-code" })), plain);
+  assert.deepEqual(headlineOf(refused({ code: "mcp-install-failed", names: ["npm:x"], detail: "a-later-step" })), plain);
+  assert.equal(headlineOf(refused(git), true).reason, undefined);
 });
 
 test("a queued run's line says what it waits for", () => {

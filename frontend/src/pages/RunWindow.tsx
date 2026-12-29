@@ -97,6 +97,9 @@ export type RunWindowProps = Followed & {
   log?: string[] | null;
   /** The card's line in tone: a stage while it runs, how it ended after. */
   line?: string;
+  /** Why the job failed, for the card, beneath the line; the dialog's
+   *  outcome says it itself. */
+  reason?: string;
   tone?: Tone;
   /** An error beside the progress or the outcome, as Go or the registry
    *  said it. */
@@ -141,6 +144,7 @@ export function RunWindow(p: RunWindowProps) {
         title={p.cardTitle ?? p.title}
         line={p.error && running ? p.error : p.line}
         tone={p.error && running ? "bad" : p.tone}
+        reason={p.reason}
         actions={<>
           {running && stopButton(true)}
           {p.cardActions}
