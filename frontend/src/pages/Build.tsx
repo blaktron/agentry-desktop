@@ -45,6 +45,7 @@ import { RevisionView } from "./BuildRevision";
 import { BuildShips } from "./BuildShips";
 import { DesktopLine } from "./BuildDesktop";
 import { BUILD_TAGLINE, BuildWays } from "./BuildWays";
+import { UnfinishedLines, ValidateStages } from "./ValidateParts";
 import { Button, Card, ErrorBox, Notice, PageHeader, Recap, Sev, Spinner, StepFoot, StepHeading, StepList, Textarea } from "../ui";
 import { KeyHelpList } from "../KeyHelp";
 import { serverCheck } from "../advisory";
@@ -1442,8 +1443,9 @@ export default function Build({ registry, initialView = "start", initialStep = 0
 
 // ValidateCard shows a validate run the way the Validate page does: the
 // manifest's V-rule problems, the inventory's and the content scan's
-// findings with their rule and place.
-function ValidateCard({ result }: { result: validate.Result }) {
+// findings with their rule and place, the scaffold lines still in it, and the
+// registry's stages that ran here and that did not.
+export function ValidateCard({ result }: { result: validate.Result }) {
   const issues = result.issues ?? [];
   const inventory = result.inventory ?? [];
   const findings = result.findings ?? [];
@@ -1481,7 +1483,8 @@ function ValidateCard({ result }: { result: validate.Result }) {
           {f.filePath && <div className="loc mono">{f.filePath}{f.lineStart ? `:${f.lineStart}` : ""}</div>}
         </div>
       ))}
-      {result.passed && <p className="muted small">The same manifest rules and content scanners the registry runs at publish time.</p>}
+      <UnfinishedLines lines={result.unfinished} />
+      <ValidateStages stages={result.stages} />
     </Card>
   );
 }

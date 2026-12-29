@@ -405,8 +405,8 @@ export function Summary(m: build$0.Model, unmentioned: string[]): $CancellablePr
 }
 
 /**
- * Validate runs the same offline checks the Validate page runs (manifest
- * V-rules + S1/S3/S4), on the saved workspace.
+ * Validate runs the same offline checks the Validate page runs, on the saved
+ * workspace.
  */
 export function Validate(dir: string): $CancellablePromise<validate$0.Result> {
     return $Call.ByName("github.com/blaktron/agentry-desktop/internal/app.BuildAPI.Validate", dir).then(($result: any) => {

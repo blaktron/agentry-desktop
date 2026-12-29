@@ -1534,8 +1534,10 @@ type ValidateAPI struct {
 	app *App
 }
 
-// Run validates a local agent folder with the same packages the publication
-// pipeline runs (parity by construction).
+// Run validates a local agent folder as `agentry validate` does: the manifest
+// rules and the S1, S3 and S4 stages of the publication pipeline, and the
+// scaffold lines still in it. The result names the stages only the registry
+// runs.
 func (v *ValidateAPI) Run(dir string) (*validate.Result, error) {
 	if dir == "" {
 		return nil, fmt.Errorf("pick a folder to validate")
