@@ -1791,7 +1791,11 @@ g.go = { app: {
             env: [{ name: "GITHUB_API_URL", value: "https://api.github.com" }, { name: "GITHUB_TOOLSETS", value: "issues,pull_requests" }] },
           { id: "pypi:mcp-server-fetch@2025.4.7", tools: [], env: [] },
         ],
-        vulnerabilities: [], dataAccess: [], secretNames: ["GITHUB_TOKEN"], embeddedTools: [], refusal: "", vulnerabilityLine: "",
+        vulnerabilities: [
+          { ref: "npm:@modelcontextprotocol/server-github@2025.4.8", status: "safe", advisories: [], checkedAt: "2026-12-28T04:10:00Z", refuses: false },
+          { ref: "pypi:mcp-server-fetch@2025.4.7", status: "vulnerable", maxSeverity: "medium", rating: "medium", checkedAt: "2026-12-28T04:10:00Z", refuses: false,
+            advisories: [{ id: "GHSA-aaaa-bbbb-cccc", severity: "medium", rating: "medium", cvssScore: 5.3, refuses: false, summary: "", fixedIn: ["2025.6.1"] }] },
+        ], dataAccess: [], secretNames: ["GITHUB_TOKEN"], embeddedTools: [], refusal: "", vulnerabilityLine: "have no known high or critical advisories",
       }
       : { toolRows: [], servers: [], declaredServers: [], vulnerabilities: [], dataAccess: [], secretNames: [], embeddedTools: [], refusal: "", vulnerabilityLine: "" }),
     // pages.html#docker-<state> previews the container engine card in that
