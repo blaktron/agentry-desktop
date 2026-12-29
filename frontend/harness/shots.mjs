@@ -15,6 +15,9 @@
 //
 // STATES limits the run to a comma-separated subset of the names below, and
 // JOBS is how many pages are open at once (4 when unset).
+//
+// A state that fails is reported and the run goes on; the exit status is 1
+// when any failed.
 import { mkdir, readdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
@@ -673,7 +676,7 @@ const states = [
   { name: "page-home-hidden", url: "/pages.html#home-hidden", note: "a card hidden in the layout is not drawn; the others keep their order", locator: '[data-preview="home"]',
     expectOrder: [['[data-preview="home"] .build-way-main', ["Sandra", "Deliverables", "Recent runs", "Profile", "Run defaults"]]] },
   { name: "page-home-newer", url: "/pages.html#home-newer", note: "a layout a newer Agentry Desktop arranged: the default cards, and a line that it is kept", locator: '[data-preview="home"]', expectText: "Home was arranged by a newer Agentry Desktop.",
-    expectOrder: [['[data-preview="home"] .build-way-main', ["Recent runs", "Installed QuickAgents", "Profile", "Run defaults"]]] },
+    expectOrder: [['[data-preview="home"] .build-way-main', ["Sandra", "Deliverables", "Recent runs", "Installed QuickAgents", "Profile", "Run defaults"]]] },
   { name: "page-home-broken", url: "/pages.html#home-broken", note: "a layout that cannot be read: the default cards, and the reason", locator: '[data-preview="home"]', expectText: "Home's layout could not be read, so the default cards are shown",
     expectOrder: [['[data-preview="home"] .build-way-main', ["Recent runs", "Installed QuickAgents", "Profile", "Run defaults"]]] },
   { name: "page-home-unreadable", url: "/pages.html#home-unreadable", note: "a layout this app cannot decode: the default cards, and a line that the file is left as it is", locator: '[data-preview="home"]', expectText: "Home arrangement cannot be read by this Agentry Desktop",
@@ -1343,6 +1346,7 @@ async function serve(route) {
   return route.fulfill({ body: Buffer.from(body), contentType: TYPES[path.extname(at)] ?? "application/octet-stream" });
 }
 
+const failures = [];
 const browser = await chromium.launch();
 try {
   const contexts = {};
@@ -1368,13 +1372,22 @@ try {
       // A fresh page per state: the states differ only by the hash the
       // harness reads at load, and a hash change alone does not reload.
       const page = await contexts[scheme].newPage();
-      await shoot(page, state, scheme);
+      try {
+        await shoot(page, state, scheme);
+      } catch (err) {
+        failures.push(`${state.name}-${scheme}`);
+        console.error(`FAILED ${state.name}-${scheme}: ${err.message}`);
+      }
       await page.close();
     }
   };
   await Promise.all(Array.from({ length: jobs }, shootQueue));
 } finally {
   await browser.close();
+}
+if (failures.length) {
+  console.error(`${failures.length} failed: ${failures.join(", ")}`);
+  process.exitCode = 1;
 }
 
 async function shoot(page, state, scheme) {

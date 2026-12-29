@@ -79,6 +79,9 @@ git. Environment and options:
   names.
 - `JOBS` is how many pages are open at once (default 4).
 
+A state that fails is reported and the run goes on; the exit status is 1 when
+any state failed, and the last line names them.
+
 Two runs over the same source write the same files, so a picture that changed
 is a page that changed. For that the pages see one fixed time (the `NOW` of
 the script), UTC and US English; an animation or a transition is shot at its
