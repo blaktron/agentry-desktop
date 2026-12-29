@@ -2138,44 +2138,8 @@ func PublishWith(ctx context.Context, regURL, token, dir string, privateTold boo
 		_, _ = fmt.Fprintf(logw, "refused: %s\n", msg)
 		return &PublishResult{Status: StatusRefused, Refusal: "agent-appeared", Detail: msg}, nil
 	}
-	switch aresp.StatusCode() {
-	case http.StatusOK:
-		if private {
-			_, _ = fmt.Fprintf(logw, "agent %s/%s exists and is private: this version stays private with it\n", m.Namespace, m.Name)
-		} else {
-			_, _ = fmt.Fprintf(logw, "agent %s/%s exists\n", m.Namespace, m.Name)
-		}
-	case http.StatusNotFound:
-		vis := apiclient.CreateAgentRequestVisibilityPublic
-		if opts.CreatePrivate {
-			vis = apiclient.CreateAgentRequestVisibilityPrivate
-		}
-		summary := m.Summary
-		modes := make(apiclient.AgentModes, 0, len(m.SupportedModes()))
-		for _, mode := range m.SupportedModes() {
-			modes = append(modes, apiclient.AgentMode(mode))
-		}
-		body := apiclient.CreateAgentJSONRequestBody{
-			Namespace: m.Namespace, Name: m.Name,
-			Modes: modes, Summary: &summary, Visibility: &vis,
-		}
-		cresp, cerr := client.CreateAgentWithResponse(ctx, body)
-		if cerr != nil {
-			return nil, fmt.Errorf("create agent: %w", cerr)
-		}
-		if cresp.StatusCode() != http.StatusCreated && cresp.StatusCode() != http.StatusOK {
-			if refused := refusedWithReason(cresp.StatusCode(), cresp.Body, logw); refused != nil {
-				return refused, nil
-			}
-			return nil, registry.Problem("create agent", cresp.StatusCode(), cresp.ApplicationproblemJSONDefault, cresp.Body)
-		}
-		_, _ = fmt.Fprintf(logw, "created agent %s/%s (%s)\n", m.Namespace, m.Name, vis)
-		private = opts.CreatePrivate
-	default:
-		return nil, registry.Problem("check agent", aresp.StatusCode(), aresp.ApplicationproblemJSONDefault, aresp.Body)
-	}
-
-	// Pack the deterministic archive from publish.include.
+	// Pack the deterministic archive from publish.include, before an agent is
+	// created for it: a workspace that cannot be packed creates nothing.
 	files, err := pkgarchive.WalkWorkspace(dir)
 	if err != nil {
 		return nil, fmt.Errorf("walk workspace: %w", err)
@@ -2189,9 +2153,6 @@ func PublishWith(ctx context.Context, regURL, token, dir string, privateTold boo
 	if err != nil {
 		return nil, fmt.Errorf("build archive: %w", err)
 	}
-	_, _ = fmt.Fprintf(logw, "submitting %s/%s %s: %d file(s), %d bytes, %s\n",
-		m.Namespace, m.Name, m.Version, len(info.Files), info.Size, info.Digest)
-
 	var body bytes.Buffer
 	mw := multipart.NewWriter(&body)
 	part, err := mw.CreateFormFile("archive", "agent.tar.zst")
@@ -2228,12 +2189,62 @@ func PublishWith(ctx context.Context, regURL, token, dir string, privateTold boo
 	if err := mw.Close(); err != nil {
 		return nil, err
 	}
+	created := false
+	switch aresp.StatusCode() {
+	case http.StatusOK:
+		if private {
+			_, _ = fmt.Fprintf(logw, "agent %s/%s exists and is private: this version stays private with it\n", m.Namespace, m.Name)
+		} else {
+			_, _ = fmt.Fprintf(logw, "agent %s/%s exists\n", m.Namespace, m.Name)
+		}
+	case http.StatusNotFound:
+		vis := apiclient.CreateAgentRequestVisibilityPublic
+		if opts.CreatePrivate {
+			vis = apiclient.CreateAgentRequestVisibilityPrivate
+		}
+		summary := m.Summary
+		modes := make(apiclient.AgentModes, 0, len(m.SupportedModes()))
+		for _, mode := range m.SupportedModes() {
+			modes = append(modes, apiclient.AgentMode(mode))
+		}
+		create := apiclient.CreateAgentJSONRequestBody{
+			Namespace: m.Namespace, Name: m.Name,
+			Modes: modes, Summary: &summary, Visibility: &vis,
+		}
+		cresp, cerr := client.CreateAgentWithResponse(ctx, create)
+		if cerr != nil {
+			return nil, fmt.Errorf("create agent: %w", cerr)
+		}
+		if cresp.StatusCode() != http.StatusCreated && cresp.StatusCode() != http.StatusOK {
+			if refused := refusedWithReason(cresp.StatusCode(), cresp.Body, logw); refused != nil {
+				return refused, nil
+			}
+			return nil, registry.Problem("create agent", cresp.StatusCode(), cresp.ApplicationproblemJSONDefault, cresp.Body)
+		}
+		_, _ = fmt.Fprintf(logw, "created agent %s/%s (%s)\n", m.Namespace, m.Name, vis)
+		private = opts.CreatePrivate
+		created = cresp.StatusCode() == http.StatusCreated
+	default:
+		return nil, registry.Problem("check agent", aresp.StatusCode(), aresp.ApplicationproblemJSONDefault, aresp.Body)
+	}
+
+	_, _ = fmt.Fprintf(logw, "submitting %s/%s %s: %d file(s), %d bytes, %s\n",
+		m.Namespace, m.Name, m.Version, len(info.Files), info.Size, info.Digest)
+
 	sresp, err := client.SubmitVersionWithBodyWithResponse(ctx, m.Namespace, m.Name, mw.FormDataContentType(), &body)
 	if err != nil {
 		return nil, fmt.Errorf("upload version: %w", err)
 	}
 	if sresp.JSON202 == nil {
+		// A refusal takes the agent created for this version with it. No
+		// answer, above, or a server's error leaves the agent: the registry
+		// may have taken the version all the same.
+		left := ""
+		if created && sresp.StatusCode() >= 400 && sresp.StatusCode() < 500 {
+			left = withdrawNewAgent(ctx, client, m.Namespace, m.Name, logw)
+		}
 		if refused := refusedWithReason(sresp.StatusCode(), sresp.Body, logw); refused != nil {
+			refused.Detail += left
 			return refused, nil
 		}
 		if sresp.StatusCode() == http.StatusPaymentRequired {
@@ -2242,9 +2253,13 @@ func PublishWith(ctx context.Context, regURL, token, dir string, privateTold boo
 			// says why.
 			slug, msg, account := refusalOf(sresp.Body)
 			_, _ = fmt.Fprintf(logw, "refused: %s\n", msg)
-			return &PublishResult{Status: StatusRefused, Refusal: slug, Detail: msg, Account: account}, nil
+			return &PublishResult{Status: StatusRefused, Refusal: slug, Detail: msg + left, Account: account}, nil
 		}
-		return nil, registry.Problem("submit version", sresp.StatusCode(), sresp.ApplicationproblemJSONDefault, sresp.Body)
+		err := registry.Problem("submit version", sresp.StatusCode(), sresp.ApplicationproblemJSONDefault, sresp.Body)
+		if left != "" {
+			err = fmt.Errorf("%w%s", err, left)
+		}
+		return nil, err
 	}
 	v := sresp.JSON202
 	_, _ = fmt.Fprintf(logw, "version %s accepted (status %s) — waiting for the pipeline verdict\n", v.Version, v.Status)
@@ -2343,6 +2358,33 @@ SOFTWARE.
 // PrivateStaysNote is what a submission to an agent that exists private
 // says: it stays private, and why.
 const PrivateStaysNote = "it stays private: making it public is a step of its own, Make public in the Publisher section, for its namespace's administrators, and never for a fork"
+
+// withdrawNewAgent deletes the agent a publish created for a version the
+// registry then refused, so a refusal leaves no empty QuickAgent holding the
+// name. It sends no confirmation, and without one the registry deletes only
+// an agent with no version: a record that took one meanwhile stays. The
+// publish may end by its own context, so the delete has one of its own. It
+// returns the sentence to add to the refusal when the record stays, "" when
+// it is gone.
+func withdrawNewAgent(ctx context.Context, client *apiclient.ClientWithResponses, ns, name string, logw io.Writer) string {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+	defer cancel()
+	why := ""
+	resp, err := client.DeleteAgentWithResponse(ctx, ns, name, &apiclient.DeleteAgentParams{})
+	switch {
+	case err != nil:
+		why = err.Error()
+	case resp.StatusCode() == http.StatusNoContent || resp.StatusCode() == http.StatusNotFound:
+		_, _ = fmt.Fprintf(logw, "removed agent %s/%s again: it was created for this version, which was not taken\n", ns, name)
+		return ""
+	default:
+		if _, why, _ = refusalOf(resp.Body); why == "" {
+			why = http.StatusText(resp.StatusCode())
+		}
+	}
+	_, _ = fmt.Fprintf(logw, "agent %s/%s was created for this version and is still there: %s\n", ns, name, why)
+	return fmt.Sprintf(" %s/%s was created for this version and could not be removed again; delete it in the Publisher section.", ns, name)
+}
 
 // refusedWithReason turns the registry's refusal to create the agent or
 // take its version into a refused result in words, for the refusals the
