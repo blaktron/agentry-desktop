@@ -1,6 +1,8 @@
 // Screenshots of the run surfaces from the design harness, light and dark.
 // It builds the harness in memory and shoots each state into harness/shots/
-// (ignored by git).
+// (ignored by git). Two runs over the same source write the same pictures:
+// the pages see one fixed time, time zone and language, and an animation is
+// shot at its end, or at its start when it has none.
 //
 //   cd frontend && node harness/shots.mjs
 //
@@ -23,6 +25,8 @@ const jobs = Math.max(1, Number(process.env.JOBS) || 4);
 // An address no server answers: every file comes from the build in memory.
 // localhost, so the page is a secure context as the app's own is.
 const base = "http://harness.localhost";
+// The time every page believes it is, always.
+const NOW = new Date("2026-12-15T10:00:00Z");
 
 // The AI Review key's recommendation, word for word: spelled out here, not
 // imported, so a change to the app's sentence fails the states that show it.
@@ -1345,6 +1349,8 @@ try {
   for (const scheme of ["light", "dark"]) {
     const ctx = await browser.newContext({
       colorScheme: scheme,
+      locale: "en-US",
+      timezoneId: "UTC",
       // Tall enough that the whole modal fits in its own box: .modal is
       // capped at the viewport height and scrolls inside, so a short
       // viewport would shoot only the top of the panel.
@@ -1352,6 +1358,7 @@ try {
       deviceScaleFactor: 1.5,
     });
     await ctx.route("**/*", serve);
+    await ctx.clock.setFixedTime(NOW);
     contexts[scheme] = ctx;
   }
   const queue = ["light", "dark"].flatMap((scheme) => states.filter((s) => !wanted || wanted.includes(s.name)).map((state) => ({ state, scheme })));
@@ -1730,6 +1737,6 @@ async function shoot(page, state, scheme) {
   }
   const file = path.join(outDir, `${state.name}-${scheme}.png`);
   const modal = page.locator(state.locator ?? ".modal").first();
-  await (state.window ? page : (await modal.count()) ? modal : page).screenshot({ path: file });
+  await (state.window ? page : (await modal.count()) ? modal : page).screenshot({ path: file, animations: "disabled" });
   console.log(`${file}  — ${state.note}`);
 }
