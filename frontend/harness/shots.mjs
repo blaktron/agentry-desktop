@@ -1,6 +1,6 @@
 // Screenshots of the run surfaces from the design harness, light and dark.
-// It starts the harness itself, shoots each state into harness/shots/
-// (ignored by git), and stops it again.
+// It builds the harness in memory and shoots each state into harness/shots/
+// (ignored by git).
 //
 //   cd frontend && node harness/shots.mjs
 //
@@ -11,16 +11,18 @@
 //   PLAYWRIGHT_MODULE=/path/to/node_modules/playwright/index.mjs \
 //     node harness/shots.mjs
 //
-// STATES limits the run to a comma-separated subset of the names below.
-import { spawn } from "node:child_process";
-import { mkdir } from "node:fs/promises";
+// STATES limits the run to a comma-separated subset of the names below, and
+// JOBS is how many pages are open at once (4 when unset).
+import { mkdir, readdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const outDir = path.join(here, "shots");
-const port = Number(process.env.HARNESS_PORT ?? 5199);
-const base = `http://localhost:${port}`;
+const jobs = Math.max(1, Number(process.env.JOBS) || 4);
+// An address no server answers: every file comes from the build in memory.
+// localhost, so the page is a secure context as the app's own is.
+const base = "http://harness.localhost";
 
 // The AI Review key's recommendation, word for word: spelled out here, not
 // imported, so a change to the app's sentence fails the states that show it.
@@ -1307,31 +1309,39 @@ async function loadPlaywright() {
   }
 }
 
-async function waitFor(url, tries = 100) {
-  for (let i = 0; i < tries; i++) {
-    try {
-      const res = await fetch(url);
-      if (res.ok) return;
-    } catch {
-      // not up yet
-    }
-    await new Promise((r) => setTimeout(r, 200));
-  }
-  throw new Error(`the harness never answered at ${url}`);
+// buildHarness builds every entry in memory, with React's development build
+// as the dev server serves it, and answers each file by its address.
+async function buildHarness() {
+  process.env.NODE_ENV = "development";
+  const { build } = await import("vite");
+  const input = (await readdir(here)).filter((f) => f.endsWith(".html")).map((f) => path.join(here, f));
+  const built = await build({
+    root: here, configFile: path.join(here, "vite.config.ts"), mode: "development", logLevel: "error",
+    build: { write: false, minify: false, rolldownOptions: { input } },
+  });
+  return new Map([built].flat().flatMap((b) => b.output).map((f) => [`${base}/${f.fileName}`, f.type === "chunk" ? f.code : f.source]));
 }
+
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".pdf": "application/pdf", ".svg": "image/svg+xml", ".png": "image/png", ".ttf": "font/ttf" };
 
 const { chromium } = await loadPlaywright();
 await mkdir(outDir, { recursive: true });
+const files = await buildHarness();
 
-const vite = spawn("npx", ["vite", "harness", "--port", String(port), "--strictPort"], {
-  cwd: path.join(here, ".."),
-  stdio: ["ignore", "pipe", "inherit"],
-});
-vite.stdout.on("data", () => {});
+// serve answers a page's request from the build. The files never cross the
+// browser's own network stack, which drops every request under way when a
+// network interface comes or goes (a container starting is enough): a page
+// that lost one of its modules that way draws nothing, and says nothing.
+async function serve(route) {
+  const at = route.request().url().replace(/[?#].*$/, "");
+  const body = files.get(at);
+  if (body === undefined) return route.fulfill({ status: 404, body: `the harness has no ${at}` });
+  return route.fulfill({ body: Buffer.from(body), contentType: TYPES[path.extname(at)] ?? "application/octet-stream" });
+}
 
+const browser = await chromium.launch();
 try {
-  await waitFor(`${base}/modals.html`);
-  const browser = await chromium.launch();
+  const contexts = {};
   for (const scheme of ["light", "dark"]) {
     const ctx = await browser.newContext({
       colorScheme: scheme,
@@ -1341,377 +1351,385 @@ try {
       viewport: { width: 1180, height: 2600 },
       deviceScaleFactor: 1.5,
     });
-    for (const state of states) {
-      if (wanted && !wanted.includes(state.name)) continue;
+    await ctx.route("**/*", serve);
+    contexts[scheme] = ctx;
+  }
+  const queue = ["light", "dark"].flatMap((scheme) => states.filter((s) => !wanted || wanted.includes(s.name)).map((state) => ({ state, scheme })));
+  const shootQueue = async () => {
+    for (let next = queue.shift(); next; next = queue.shift()) {
+      const { state, scheme } = next;
       // A fresh page per state: the states differ only by the hash the
       // harness reads at load, and a hash change alone does not reload.
-      const page = await ctx.newPage();
-      // A window shot is taken at a window's size: the Unsafe Mode edge is
-      // the window's, and the default viewport is as tall as a long panel.
-      if (state.window) await page.setViewportSize({ width: 1180, height: 760 });
-      // width: a narrower window than the default, for a layout check at
-      // the narrowest width a page is meant to hold.
-      if (state.width) await page.setViewportSize({ width: state.width, height: 900 });
-      await page.goto(base + state.url, { waitUntil: "networkidle" });
-      // The panel fills itself from the mocked bindings and the scripted
-      // log; a beat is enough for both.
-      await page.waitForTimeout(500);
-      if (state.openAdvanced) {
-        await page.locator("details.advanced > summary").first().click();
-        await page.waitForTimeout(200);
-      }
-      // A field filled first, as a person would type it.
-      for (const [sel, val] of state.fill ?? []) {
-        await page.locator(sel).first().fill(val);
-      }
-      for (const [sel, val] of state.select ?? []) {
-        await page.locator(sel).first().selectOption(val);
-      }
-      // A state behind a click — a tab, a wizard's next step — or a few in
-      // order (click as a list: Run, then Run details) is reached the way a
-      // person reaches it.
-      for (const sel of [state.click ?? []].flat()) {
-        await page.locator(sel).first().click();
-        await page.waitForTimeout(400);
-      }
-      // contextClick: a right-click, as a person opens a context menu;
-      // focusPress: [selector, key], the element focused and the key
-      // pressed, as a keyboard user reaches the same menu.
-      if (state.contextClick) {
-        await page.locator(state.contextClick).first().click({ button: "right" });
-        await page.waitForTimeout(300);
-      }
-      if (state.focusPress) {
-        await page.locator(state.focusPress[0]).first().focus();
-        await page.keyboard.press(state.focusPress[1]);
-        await page.waitForTimeout(300);
-      }
-      // drag: [from, to], a press on the first element's middle, moved in
-      // steps onto the second's, and released, as a person drags with a
-      // mouse; dragBy: [selector, dx, dy], the same by an offset.
-      const dragPath = async (x0, y0, x1, y1) => {
-        await page.mouse.move(x0, y0);
-        await page.mouse.down();
-        for (let i = 1; i <= 12; i++) await page.mouse.move(x0 + ((x1 - x0) * i) / 12, y0 + ((y1 - y0) * i) / 12);
-        await page.waitForTimeout(150);
-        await page.mouse.up();
-        await page.waitForTimeout(400);
-      };
-      const middle = async (sel) => {
-        const loc = page.locator(sel).first();
-        await loc.scrollIntoViewIfNeeded();
-        const b = await loc.boundingBox();
-        if (!b) throw new Error(`${state.name}: nothing to drag at ${sel}`);
-        return [b.x + b.width / 2, b.y + b.height / 2];
-      };
-      if (state.drag) {
-        const [x0, y0] = await middle(state.drag[0]);
-        const [x1, y1] = await middle(state.drag[1]);
-        await dragPath(x0, y0, x1, y1);
-      }
-      if (state.dragBy) {
-        await page.locator(state.dragBy[0]).first().hover({ force: true });
-        const [x0, y0] = await middle(state.dragBy[0]);
-        await dragPath(x0, y0, x0 + state.dragBy[1], y0 + state.dragBy[2]);
-      }
-      // thenClick: a click made after those, on what they opened.
-      for (const sel of [state.thenClick ?? []].flat()) {
-        await page.locator(sel).first().click();
-        await page.waitForTimeout(300);
-      }
-      // type: text typed into an element once the clicks are done, as a
-      // person types it, then wait: a pause for the page's own timers (the
-      // Cloud Voice page's 5-second refresh).
-      for (const [sel, text] of state.type ?? []) {
-        await page.locator(sel).first().click();
-        await page.keyboard.press("End");
-        await page.keyboard.type(text);
-      }
-      // finallyClick: a click made once the typing is done, on a button the
-      // typed text enabled.
-      for (const sel of [state.finallyClick ?? []].flat()) {
-        await page.locator(sel).first().click();
-        await page.waitForTimeout(300);
-      }
-      if (state.wait) await page.waitForTimeout(state.wait);
-      // expectSelector: an element that must show, waited for, since it may
-      // arrive with a chunk loaded by import() (the voice editor).
-      for (const sel of [state.expectSelector ?? []].flat()) {
-        await page.locator(sel).first().waitFor({ timeout: 5000 }).catch(() => {
-          throw new Error(`${state.name}: nothing matches ${sel}`);
-        });
-      }
-      // expectText may name several sentences, each of which must show.
-      for (const want of [state.expectText ?? []].flat()) {
-        const text = await page.locator(state.locator ?? "body").innerText();
-        if (!text.includes(want)) throw new Error(`${state.name}: the page does not show "${want}"`);
-      }
-      // expectNoText: a sentence that must not show anywhere, such as a line
-      // of another run's log.
-      for (const unwanted of [state.expectNoText ?? []].flat()) {
-        const text = await page.locator(state.locator ?? "body").innerText();
-        if (text.includes(unwanted)) throw new Error(`${state.name}: the page shows "${unwanted}"`);
-      }
-      if (state.expectNone) {
-        // Agent output makes no markup of its own.
-        const n = await page.locator(state.expectNone).count();
-        if (n !== 0) throw new Error(`${state.name}: ${n} element(s) matching ${state.expectNone}`);
-      }
-      if (state.expectDisabledButton) {
-        // A blocker greys the button; the script says so, not only the shot.
-        const b = page.locator(".modal").getByRole("button", { name: state.expectDisabledButton }).first();
-        if (await b.isEnabled()) throw new Error(`${state.name}: ${state.expectDisabledButton} is enabled with a blocker showing`);
-      }
-      if (state.expectPlaceholder) {
-        // The task field's placeholder is the author's.
-        const ph = await page.locator(".run-step textarea").first().getAttribute("placeholder");
-        if (ph !== state.expectPlaceholder) throw new Error(`${state.name}: the task placeholder reads "${ph}"`);
-      }
-      if (state.expectLinks) {
-        // Exactly these links, and nothing else a click could follow.
-        const hrefs = await page.locator(`${state.linksIn ?? ".run-step"} a[href]`).evaluateAll((as) => as.map((a) => a.getAttribute("href")));
-        if (JSON.stringify(hrefs) !== JSON.stringify(state.expectLinks)) throw new Error(`${state.name}: links ${JSON.stringify(hrefs)}`);
-      }
-      if (state.expectBlocker) {
-        // The line above Run is the same condition the button reads.
-        const line = await page.locator(".run-blockers").innerText();
-        if (!line.includes(state.expectBlocker)) throw new Error(`${state.name}: the line above Run reads "${line}"`);
-        if (state.expectRunDisabled) {
-          const run = page.getByRole("button", { name: /^Run$|^Start session$/ }).first();
-          if (await run.isEnabled()) throw new Error(`${state.name}: Run is enabled with a blocker showing`);
-        }
-      }
-      if (state.expectNoBlocker) {
-        if (await page.locator(".run-blockers").count() !== 0) throw new Error(`${state.name}: a blocker line is showing`);
-        if (state.expectRunEnabled && !(await page.getByRole("button", { name: /^Run$/ }).first().isEnabled())) throw new Error(`${state.name}: Run is disabled with nothing missing`);
-      }
-      if (state.expectDisabledSubmitOnly) {
-        const box = page.locator('[data-preview="build"] .build-summary');
-        if (await box.getByRole("button", { name: "Submit", exact: true }).isEnabled()) throw new Error(`${state.name}: Submit is enabled with a public rule failing`);
-        if (!(await box.getByRole("button", { name: "Install", exact: true }).isEnabled())) throw new Error(`${state.name}: Install waits for a rule only a submission needs`);
-      }
-      if (state.expectDisabledSummarySubmit) {
-        for (const name of ["Submit", "Install"]) {
-          const b = page.locator('[data-preview="build"] .build-summary').getByRole("button", { name, exact: true });
-          if (await b.isEnabled()) throw new Error(`${state.name}: ${name} is enabled with a rule still failing`);
-        }
-      }
-      if (state.expectCollapsed) {
-        if (await page.locator(state.expectCollapsed).first().getAttribute("open") !== null) throw new Error(`${state.name}: ${state.expectCollapsed} is open with nothing chosen`);
-      }
-      if (state.expectChecked) {
-        if (!(await page.locator(state.expectChecked).first().isChecked())) throw new Error(`${state.name}: ${state.expectChecked} is not checked`);
-      }
-      if (state.expectOrder) {
-        // The order of a set of elements, read from the page, not the
-        // picture (the Build start page's ways in). One
-        // [selector, texts] pair, or a list of them.
-        const pairs = Array.isArray(state.expectOrder[0]) ? state.expectOrder : [state.expectOrder];
-        for (const [sel, want] of pairs) {
-          const got = (await page.locator(sel).allInnerTexts()).map((t) => t.trim());
-          if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`${state.name}: ${sel} reads ${got.join(" | ")}, not ${want.join(" | ")}`);
-        }
-      }
-      if (state.expectCount) {
-        const [sel, want] = state.expectCount;
-        const n = await page.locator(sel).count();
-        if (n !== want) throw new Error(`${state.name}: ${n} element(s) match ${sel}, not ${want}`);
-      }
-      if (state.expectNoHScroll) {
-        // The page and the card draw no horizontal scroll: nothing is wider
-        // than the box that holds it.
-        const wide = await page.evaluate((sel) => {
-          const els = [document.documentElement, ...document.querySelectorAll(sel)];
-          return els.filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => `${el.tagName}.${el.className}`);
-        }, state.expectNoHScroll);
-        if (wide.length) throw new Error(`${state.name}: wider than its box: ${wide.join(", ")}`);
-      }
-      if (state.expectFocused) {
-        const ok = await page.evaluate((sel) => document.activeElement?.matches(sel) ?? false, state.expectFocused);
-        if (!ok) throw new Error(`${state.name}: the focus is not on ${state.expectFocused}`);
-      }
-      if (state.expectMinWidth) {
-        // A layout check, not only a picture: every matching element keeps
-        // at least this width (a recap value squeezed
-        // to one letter a line).
-        const [sel, min] = state.expectMinWidth;
-        const widths = await page.locator(sel).evaluateAll((els) => els.map((el) => el.getBoundingClientRect().width));
-        if (widths.length === 0) throw new Error(`${state.name}: nothing matches ${sel}`);
-        const narrow = widths.filter((w) => w < min);
-        if (narrow.length) throw new Error(`${state.name}: ${narrow.length} of ${widths.length} ${sel} narrower than ${min}px (${narrow.map((w) => Math.round(w)).join(", ")})`);
-      }
-      if (state.expectInside) {
-        // A layout check: the first element lies wholly inside the second's
-        // box, as drawn, with nothing scrolled (a card's composer pushed
-        // into the card's hidden overflow fails it).
-        const [inner, outer] = state.expectInside;
-        const boxes = await page.evaluate(([i, o]) => {
-          const a = document.querySelector(i)?.getBoundingClientRect();
-          const b = document.querySelector(o)?.getBoundingClientRect();
-          return a && b ? { a: [a.top, a.bottom, a.left, a.right], b: [b.top, b.bottom, b.left, b.right] } : null;
-        }, [inner, outer]);
-        if (!boxes) throw new Error(`${state.name}: nothing matches ${inner} or ${outer}`);
-        const [at, ab, al, ar] = boxes.a;
-        const [bt, bb, bl, br] = boxes.b;
-        if (at < bt - 0.5 || ab > bb + 0.5 || al < bl - 0.5 || ar > br + 0.5) {
-          throw new Error(`${state.name}: ${inner} (${boxes.a.map(Math.round).join(",")}) is not inside ${outer} (${boxes.b.map(Math.round).join(",")})`);
-        }
-      }
-      if (state.expectValue) {
-        const [sel, want] = state.expectValue;
-        const got = await page.locator(sel).first().inputValue();
-        if (got !== want) throw new Error(`${state.name}: ${sel} holds "${got}", not "${want}"`);
-      }
-      if (state.expectOpened) {
-        // What the app asked the system browser to open, exactly: the
-        // harness's App.OpenExternal records each address.
-        const opened = await page.evaluate(() => window.__opened ?? []);
-        if (JSON.stringify(opened) !== JSON.stringify(state.expectOpened)) throw new Error(`${state.name}: opened ${JSON.stringify(opened)}, not ${JSON.stringify(state.expectOpened)}`);
-      }
-      if (state.expectDots) {
-        const n = await page.locator(".wizard-dot").count();
-        if (n !== state.expectDots) throw new Error(`${state.name}: ${n} step dots, not ${state.expectDots}`);
-      }
-      if (state.expectRunWhere !== undefined) {
-        // What the wizard wrote to Run defaults → Where to run: the harness's
-        // SettingsAPI.SetRunWhere records it.
-        const where = await page.evaluate(() => window.__runWhere ?? "");
-        if (where !== state.expectRunWhere) throw new Error(`${state.name}: Where to run is "${where}", not "${state.expectRunWhere}"`);
-      }
-      if (state.expectHomeAgent !== undefined) {
-        // The agent Home's card was given: the harness's HomeAPI.SetAgent
-        // records it on the body.
-        const agent = await page.evaluate(() => document.body.dataset.homeAgent ?? "");
-        if (agent !== state.expectHomeAgent) throw new Error(`${state.name}: Home's agent is "${agent}", not "${state.expectHomeAgent}"`);
-      }
-      if (state.expectFootDisabled) {
-        // The wizard's footer is held while the step's work is in flight.
-        const foot = await page.locator(".wizard-foot button").evaluateAll((bs) => bs.map((b) => `${b.textContent.trim()}:${b.disabled ? "held" : "live"}`));
-        if (foot.length === 0 || !foot.every((f) => f.endsWith(":held"))) throw new Error(`${state.name}: the footer is not held (${foot.join(" ")})`);
-      }
-      if (state.expectSection) {
-        // The route, not only the shot: which Settings page is showing.
-        const at = await page.locator('[data-preview="settings"] [data-settings-section]').first().getAttribute("data-settings-section");
-        if (at !== state.expectSection) throw new Error(`${state.name}: Settings shows "${at}", not "${state.expectSection}"`);
-      }
-      if (state.expectPart) {
-        // A part the link named is scrolled to: its top at the top of the
-        // view (less its scroll margin), or as near as a page that cannot
-        // scroll further allows. Merely "in view"
-        // passed a part near the top that the scroll never reached. Read
-        // after the page settles, since a section's own reads render its
-        // parts after the route changes.
-        // The tolerances are for rounding at a 1.5 device scale, not layout.
-        await page.waitForTimeout(400);
-        const where = await page.locator(`#settings-part-${state.expectPart}`).evaluate((el) => {
-          const r = el.getBoundingClientRect();
-          const margin = parseFloat(getComputedStyle(el).scrollMarginTop) || 0;
-          const s = document.scrollingElement;
-          const atBottom = s.scrollTop + window.innerHeight >= s.scrollHeight - 2;
-          return { off: Math.round(r.top - margin), atBottom, inView: r.top < window.innerHeight && r.bottom > 0 };
-        });
-        if (!where.inView || (Math.abs(where.off) > 4 && !where.atBottom)) throw new Error(`${state.name}: the part ${state.expectPart} is not scrolled to (${where.off}px from where it should be)`);
-      }
-      if (state.expectCards) {
-        const n = await page.locator('[data-preview="settings"] .settings-card').count();
-        if (n !== state.expectCards) throw new Error(`${state.name}: ${n} cards, not ${state.expectCards}`);
-      }
-      if (state.expectStatusLines !== undefined) {
-        // Only the registry's line, which reads no binding, is left.
-        const n = await page.locator('[data-preview="settings"] .settings-card-status').count();
-        if (n !== state.expectStatusLines) throw new Error(`${state.name}: ${n} status lines, not ${state.expectStatusLines}`);
-      }
-      if (state.expectUnsafeSwitch !== undefined) {
-        // The switch reads what Go says, not what was clicked.
-        const on = await page.locator('#settings-part-unsafe input[role="switch"]').isChecked();
-        if (on !== state.expectUnsafeSwitch) throw new Error(`${state.name}: the Unsafe Mode switch reads ${on ? "on" : "off"}`);
-      }
-      const onePage = state.window && /\[data-preview="(\w+)"\]/.exec(state.locator ?? "");
-      if (onePage) {
-        // pages.html stacks every page in one document; a window shot shows
-        // the one page its locator names, as the app's window would.
-        await page.evaluate((keep) => {
-          for (const el of document.querySelectorAll("[data-preview]")) if (el.getAttribute("data-preview") !== keep) el.remove();
-        }, onePage[1]);
-        await page.waitForTimeout(100);
-      }
-      if (state.expectGlow) {
-        // The edge covers the window, above every dialog, and takes no
-        // click; the badge says the same in words.
-        const glow = await page.locator(".unsafe-glow").first().evaluate((el) => {
-          const r = el.getBoundingClientRect();
-          const cs = getComputedStyle(el);
-          const above = [...document.querySelectorAll(".modal-backdrop, .wizard-backdrop, .corner-cards")].every((o) => Number(getComputedStyle(o).zIndex || 0) < Number(cs.zIndex));
-          return { covers: r.left === 0 && r.top === 0 && r.width === window.innerWidth && r.height === window.innerHeight, clicks: cs.pointerEvents, shadow: cs.boxShadow, above };
-        });
-        if (!glow.covers || glow.clicks !== "none" || !glow.shadow.includes("inset") || !glow.above) throw new Error(`${state.name}: the Unsafe Mode edge is ${JSON.stringify(glow)}`);
-        const badge = (await page.locator(".sidebar .unsafe-badge").first().innerText()).trim();
-        if (badge !== (state.expectBadge ?? "Unsafe Mode")) throw new Error(`${state.name}: the sidebar's badge reads "${badge}"`);
-      }
-      if (state.scrollTo) {
-        await page.locator(state.scrollTo).first().scrollIntoViewIfNeeded();
-        await page.waitForTimeout(100);
-      }
-      if (state.expectSwitchLabel) {
-        const label = await page.locator(state.locator).locator('label:has(input[type="checkbox"])').last().innerText();
-        if (label.trim() !== state.expectSwitchLabel) throw new Error(`${state.name}: the switch reads "${label.trim()}"`);
-      }
-      if (state.expectDisabledSwitch) {
-        // The switch cannot go on while AGENTS.md has nowhere to go: the
-        // script says so, not only the shot.
-        const box = page.locator(state.locator).locator('input[type="checkbox"]').last();
-        if (await box.isEnabled()) throw new Error(`${state.name}: the switch is enabled with no project folder`);
-      }
-      if (state.name === "agent-install-coding-agent") {
-        const checked = await page.locator('.modal input[type="radio"]:checked').getAttribute("value").catch(() => null);
-        const label = await page.locator('.modal label.check-row:has(input:checked)').innerText();
-        if (!label.includes("Claude skill")) throw new Error(`${state.name}: the wizard did not open on the Claude skill (${label}, ${checked})`);
-      }
-      if (state.saveCustom) {
-        // The custom provider, its URL, a key and a model typed, then
-        // Save: the mock stores the key and refuses the save.
-        await page.getByRole("radio", { name: "Custom endpoint (OpenAI-compatible)" }).click();
-        await page.locator('input[placeholder="https://llm.example.net/v1"]').fill("llm.example.net/v1");
-        await page.locator('input[type="password"]').first().fill("sk-preview-key");
-        await page.locator('input[placeholder^="pick one with Get models"]').fill("qwen3.8-flash");
-        await page.getByRole("button", { name: "Save provider settings" }).click();
-        await page.waitForTimeout(300);
-        // The refusal shown, and the key kept: the field says it is stored
-        // and is empty, so nothing asks for it again.
-        const text = await page.locator(".wizard").innerText();
-        if (!text.includes("the base URL must be an absolute http(s) URL")) throw new Error(`${state.name}: the refusal is not shown`);
-        const key = page.locator('input[type="password"]').first();
-        const ph = await key.getAttribute("placeholder");
-        const typed = await key.inputValue();
-        if (!ph?.startsWith("stored on this machine") || typed !== "") throw new Error(`${state.name}: the key field reads "${ph}" / "${typed}"`);
-      }
-      if (state.prepare) {
-        // Prepare images now, then a look at the foot: held while the
-        // mock's pull runs, released once it ends or is refused. The
-        // script says which, so the shot is not the only record.
-        await page.getByRole("button", { name: "Prepare images now" }).click();
-        await page.waitForTimeout(state.prepare === "held" ? 300 : 1200);
-        const foot = await page.locator(".wizard-foot button").evaluateAll((bs) => bs.map((b) => `${b.textContent.trim()}:${b.disabled ? "disabled" : "enabled"}`));
-        console.log(`  wizard-foot (${state.prepare}): ${foot.join(" ")}`);
-        const want = state.prepare === "held" ? ":disabled" : ":enabled";
-        if (!foot.every((f) => f.endsWith(want))) throw new Error(`a wizard-foot button is not ${want.slice(1)} in state ${state.name}`);
-      }
-      if (state.getModels) {
-        // The listing needs a key typed and the button pressed, as a
-        // person would; the mock answers by the hash.
-        await page.locator('input[type="password"]').first().fill("sk-ant-api03-preview");
-        await page.getByRole("button", { name: "Get models" }).click();
-        await page.waitForTimeout(300);
-      }
-      const file = path.join(outDir, `${state.name}-${scheme}.png`);
-      const modal = page.locator(state.locator ?? ".modal").first();
-      await (state.window ? page : (await modal.count()) ? modal : page).screenshot({ path: file });
-      console.log(`${file}  — ${state.note}`);
+      const page = await contexts[scheme].newPage();
+      await shoot(page, state, scheme);
       await page.close();
     }
-    await ctx.close();
-  }
-  await browser.close();
+  };
+  await Promise.all(Array.from({ length: jobs }, shootQueue));
 } finally {
-  vite.kill("SIGTERM");
+  await browser.close();
+}
+
+async function shoot(page, state, scheme) {
+  // A window shot is taken at a window's size: the Unsafe Mode edge is
+  // the window's, and the default viewport is as tall as a long panel.
+  if (state.window) await page.setViewportSize({ width: 1180, height: 760 });
+  // width: a narrower window than the default, for a layout check at
+  // the narrowest width a page is meant to hold.
+  if (state.width) await page.setViewportSize({ width: state.width, height: 900 });
+  await page.goto(base + state.url, { waitUntil: "networkidle" });
+  // The panel fills itself from the mocked bindings and the scripted
+  // log; a beat is enough for both.
+  await page.waitForTimeout(500);
+  if (state.openAdvanced) {
+    await page.locator("details.advanced > summary").first().click();
+    await page.waitForTimeout(200);
+  }
+  // A field filled first, as a person would type it.
+  for (const [sel, val] of state.fill ?? []) {
+    await page.locator(sel).first().fill(val);
+  }
+  for (const [sel, val] of state.select ?? []) {
+    await page.locator(sel).first().selectOption(val);
+  }
+  // A state behind a click — a tab, a wizard's next step — or a few in
+  // order (click as a list: Run, then Run details) is reached the way a
+  // person reaches it.
+  for (const sel of [state.click ?? []].flat()) {
+    await page.locator(sel).first().click();
+    await page.waitForTimeout(400);
+  }
+  // contextClick: a right-click, as a person opens a context menu;
+  // focusPress: [selector, key], the element focused and the key
+  // pressed, as a keyboard user reaches the same menu.
+  if (state.contextClick) {
+    await page.locator(state.contextClick).first().click({ button: "right" });
+    await page.waitForTimeout(300);
+  }
+  if (state.focusPress) {
+    await page.locator(state.focusPress[0]).first().focus();
+    await page.keyboard.press(state.focusPress[1]);
+    await page.waitForTimeout(300);
+  }
+  // drag: [from, to], a press on the first element's middle, moved in
+  // steps onto the second's, and released, as a person drags with a
+  // mouse; dragBy: [selector, dx, dy], the same by an offset.
+  const dragPath = async (x0, y0, x1, y1) => {
+    await page.mouse.move(x0, y0);
+    await page.mouse.down();
+    for (let i = 1; i <= 12; i++) await page.mouse.move(x0 + ((x1 - x0) * i) / 12, y0 + ((y1 - y0) * i) / 12);
+    await page.waitForTimeout(150);
+    await page.mouse.up();
+    await page.waitForTimeout(400);
+  };
+  const middle = async (sel) => {
+    const loc = page.locator(sel).first();
+    await loc.scrollIntoViewIfNeeded();
+    const b = await loc.boundingBox();
+    if (!b) throw new Error(`${state.name}: nothing to drag at ${sel}`);
+    return [b.x + b.width / 2, b.y + b.height / 2];
+  };
+  if (state.drag) {
+    const [x0, y0] = await middle(state.drag[0]);
+    const [x1, y1] = await middle(state.drag[1]);
+    await dragPath(x0, y0, x1, y1);
+  }
+  if (state.dragBy) {
+    await page.locator(state.dragBy[0]).first().hover({ force: true });
+    const [x0, y0] = await middle(state.dragBy[0]);
+    await dragPath(x0, y0, x0 + state.dragBy[1], y0 + state.dragBy[2]);
+  }
+  // thenClick: a click made after those, on what they opened.
+  for (const sel of [state.thenClick ?? []].flat()) {
+    await page.locator(sel).first().click();
+    await page.waitForTimeout(300);
+  }
+  // type: text typed into an element once the clicks are done, as a
+  // person types it, then wait: a pause for the page's own timers (the
+  // Cloud Voice page's 5-second refresh).
+  for (const [sel, text] of state.type ?? []) {
+    await page.locator(sel).first().click();
+    await page.keyboard.press("End");
+    await page.keyboard.type(text);
+  }
+  // finallyClick: a click made once the typing is done, on a button the
+  // typed text enabled.
+  for (const sel of [state.finallyClick ?? []].flat()) {
+    await page.locator(sel).first().click();
+    await page.waitForTimeout(300);
+  }
+  if (state.wait) await page.waitForTimeout(state.wait);
+  // expectSelector: an element that must show, waited for, since it may
+  // arrive with a chunk loaded by import() (the voice editor).
+  for (const sel of [state.expectSelector ?? []].flat()) {
+    await page.locator(sel).first().waitFor({ timeout: 5000 }).catch(() => {
+      throw new Error(`${state.name}: nothing matches ${sel}`);
+    });
+  }
+  // expectText may name several sentences, each of which must show.
+  for (const want of [state.expectText ?? []].flat()) {
+    const text = await page.locator(state.locator ?? "body").innerText();
+    if (!text.includes(want)) throw new Error(`${state.name}: the page does not show "${want}"`);
+  }
+  // expectNoText: a sentence that must not show anywhere, such as a line
+  // of another run's log.
+  for (const unwanted of [state.expectNoText ?? []].flat()) {
+    const text = await page.locator(state.locator ?? "body").innerText();
+    if (text.includes(unwanted)) throw new Error(`${state.name}: the page shows "${unwanted}"`);
+  }
+  if (state.expectNone) {
+    // Agent output makes no markup of its own.
+    const n = await page.locator(state.expectNone).count();
+    if (n !== 0) throw new Error(`${state.name}: ${n} element(s) matching ${state.expectNone}`);
+  }
+  if (state.expectDisabledButton) {
+    // A blocker greys the button; the script says so, not only the shot.
+    const b = page.locator(".modal").getByRole("button", { name: state.expectDisabledButton }).first();
+    if (await b.isEnabled()) throw new Error(`${state.name}: ${state.expectDisabledButton} is enabled with a blocker showing`);
+  }
+  if (state.expectPlaceholder) {
+    // The task field's placeholder is the author's.
+    const ph = await page.locator(".run-step textarea").first().getAttribute("placeholder");
+    if (ph !== state.expectPlaceholder) throw new Error(`${state.name}: the task placeholder reads "${ph}"`);
+  }
+  if (state.expectLinks) {
+    // Exactly these links, and nothing else a click could follow.
+    const hrefs = await page.locator(`${state.linksIn ?? ".run-step"} a[href]`).evaluateAll((as) => as.map((a) => a.getAttribute("href")));
+    if (JSON.stringify(hrefs) !== JSON.stringify(state.expectLinks)) throw new Error(`${state.name}: links ${JSON.stringify(hrefs)}`);
+  }
+  if (state.expectBlocker) {
+    // The line above Run is the same condition the button reads.
+    const line = await page.locator(".run-blockers").innerText();
+    if (!line.includes(state.expectBlocker)) throw new Error(`${state.name}: the line above Run reads "${line}"`);
+    if (state.expectRunDisabled) {
+      const run = page.getByRole("button", { name: /^Run$|^Start session$/ }).first();
+      if (await run.isEnabled()) throw new Error(`${state.name}: Run is enabled with a blocker showing`);
+    }
+  }
+  if (state.expectNoBlocker) {
+    if (await page.locator(".run-blockers").count() !== 0) throw new Error(`${state.name}: a blocker line is showing`);
+    if (state.expectRunEnabled && !(await page.getByRole("button", { name: /^Run$/ }).first().isEnabled())) throw new Error(`${state.name}: Run is disabled with nothing missing`);
+  }
+  if (state.expectDisabledSubmitOnly) {
+    const box = page.locator('[data-preview="build"] .build-summary');
+    if (await box.getByRole("button", { name: "Submit", exact: true }).isEnabled()) throw new Error(`${state.name}: Submit is enabled with a public rule failing`);
+    if (!(await box.getByRole("button", { name: "Install", exact: true }).isEnabled())) throw new Error(`${state.name}: Install waits for a rule only a submission needs`);
+  }
+  if (state.expectDisabledSummarySubmit) {
+    for (const name of ["Submit", "Install"]) {
+      const b = page.locator('[data-preview="build"] .build-summary').getByRole("button", { name, exact: true });
+      if (await b.isEnabled()) throw new Error(`${state.name}: ${name} is enabled with a rule still failing`);
+    }
+  }
+  if (state.expectCollapsed) {
+    if (await page.locator(state.expectCollapsed).first().getAttribute("open") !== null) throw new Error(`${state.name}: ${state.expectCollapsed} is open with nothing chosen`);
+  }
+  if (state.expectChecked) {
+    if (!(await page.locator(state.expectChecked).first().isChecked())) throw new Error(`${state.name}: ${state.expectChecked} is not checked`);
+  }
+  if (state.expectOrder) {
+    // The order of a set of elements, read from the page, not the
+    // picture (the Build start page's ways in). One
+    // [selector, texts] pair, or a list of them.
+    const pairs = Array.isArray(state.expectOrder[0]) ? state.expectOrder : [state.expectOrder];
+    for (const [sel, want] of pairs) {
+      const got = (await page.locator(sel).allInnerTexts()).map((t) => t.trim());
+      if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`${state.name}: ${sel} reads ${got.join(" | ")}, not ${want.join(" | ")}`);
+    }
+  }
+  if (state.expectCount) {
+    const [sel, want] = state.expectCount;
+    const n = await page.locator(sel).count();
+    if (n !== want) throw new Error(`${state.name}: ${n} element(s) match ${sel}, not ${want}`);
+  }
+  if (state.expectNoHScroll) {
+    // The page and the card draw no horizontal scroll: nothing is wider
+    // than the box that holds it.
+    const wide = await page.evaluate((sel) => {
+      const els = [document.documentElement, ...document.querySelectorAll(sel)];
+      return els.filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => `${el.tagName}.${el.className}`);
+    }, state.expectNoHScroll);
+    if (wide.length) throw new Error(`${state.name}: wider than its box: ${wide.join(", ")}`);
+  }
+  if (state.expectFocused) {
+    const ok = await page.evaluate((sel) => document.activeElement?.matches(sel) ?? false, state.expectFocused);
+    if (!ok) throw new Error(`${state.name}: the focus is not on ${state.expectFocused}`);
+  }
+  if (state.expectMinWidth) {
+    // A layout check, not only a picture: every matching element keeps
+    // at least this width (a recap value squeezed
+    // to one letter a line).
+    const [sel, min] = state.expectMinWidth;
+    const widths = await page.locator(sel).evaluateAll((els) => els.map((el) => el.getBoundingClientRect().width));
+    if (widths.length === 0) throw new Error(`${state.name}: nothing matches ${sel}`);
+    const narrow = widths.filter((w) => w < min);
+    if (narrow.length) throw new Error(`${state.name}: ${narrow.length} of ${widths.length} ${sel} narrower than ${min}px (${narrow.map((w) => Math.round(w)).join(", ")})`);
+  }
+  if (state.expectInside) {
+    // A layout check: the first element lies wholly inside the second's
+    // box, as drawn, with nothing scrolled (a card's composer pushed
+    // into the card's hidden overflow fails it).
+    const [inner, outer] = state.expectInside;
+    const boxes = await page.evaluate(([i, o]) => {
+      const a = document.querySelector(i)?.getBoundingClientRect();
+      const b = document.querySelector(o)?.getBoundingClientRect();
+      return a && b ? { a: [a.top, a.bottom, a.left, a.right], b: [b.top, b.bottom, b.left, b.right] } : null;
+    }, [inner, outer]);
+    if (!boxes) throw new Error(`${state.name}: nothing matches ${inner} or ${outer}`);
+    const [at, ab, al, ar] = boxes.a;
+    const [bt, bb, bl, br] = boxes.b;
+    if (at < bt - 0.5 || ab > bb + 0.5 || al < bl - 0.5 || ar > br + 0.5) {
+      throw new Error(`${state.name}: ${inner} (${boxes.a.map(Math.round).join(",")}) is not inside ${outer} (${boxes.b.map(Math.round).join(",")})`);
+    }
+  }
+  if (state.expectValue) {
+    const [sel, want] = state.expectValue;
+    const got = await page.locator(sel).first().inputValue();
+    if (got !== want) throw new Error(`${state.name}: ${sel} holds "${got}", not "${want}"`);
+  }
+  if (state.expectOpened) {
+    // What the app asked the system browser to open, exactly: the
+    // harness's App.OpenExternal records each address.
+    const opened = await page.evaluate(() => window.__opened ?? []);
+    if (JSON.stringify(opened) !== JSON.stringify(state.expectOpened)) throw new Error(`${state.name}: opened ${JSON.stringify(opened)}, not ${JSON.stringify(state.expectOpened)}`);
+  }
+  if (state.expectDots) {
+    const n = await page.locator(".wizard-dot").count();
+    if (n !== state.expectDots) throw new Error(`${state.name}: ${n} step dots, not ${state.expectDots}`);
+  }
+  if (state.expectRunWhere !== undefined) {
+    // What the wizard wrote to Run defaults → Where to run: the harness's
+    // SettingsAPI.SetRunWhere records it.
+    const where = await page.evaluate(() => window.__runWhere ?? "");
+    if (where !== state.expectRunWhere) throw new Error(`${state.name}: Where to run is "${where}", not "${state.expectRunWhere}"`);
+  }
+  if (state.expectHomeAgent !== undefined) {
+    // The agent Home's card was given: the harness's HomeAPI.SetAgent
+    // records it on the body.
+    const agent = await page.evaluate(() => document.body.dataset.homeAgent ?? "");
+    if (agent !== state.expectHomeAgent) throw new Error(`${state.name}: Home's agent is "${agent}", not "${state.expectHomeAgent}"`);
+  }
+  if (state.expectFootDisabled) {
+    // The wizard's footer is held while the step's work is in flight.
+    const foot = await page.locator(".wizard-foot button").evaluateAll((bs) => bs.map((b) => `${b.textContent.trim()}:${b.disabled ? "held" : "live"}`));
+    if (foot.length === 0 || !foot.every((f) => f.endsWith(":held"))) throw new Error(`${state.name}: the footer is not held (${foot.join(" ")})`);
+  }
+  if (state.expectSection) {
+    // The route, not only the shot: which Settings page is showing.
+    const at = await page.locator('[data-preview="settings"] [data-settings-section]').first().getAttribute("data-settings-section");
+    if (at !== state.expectSection) throw new Error(`${state.name}: Settings shows "${at}", not "${state.expectSection}"`);
+  }
+  if (state.expectPart) {
+    // A part the link named is scrolled to: its top at the top of the
+    // view (less its scroll margin), or as near as a page that cannot
+    // scroll further allows. Merely "in view"
+    // passed a part near the top that the scroll never reached. Read
+    // after the page settles, since a section's own reads render its
+    // parts after the route changes.
+    // The tolerances are for rounding at a 1.5 device scale, not layout.
+    await page.waitForTimeout(400);
+    const where = await page.locator(`#settings-part-${state.expectPart}`).evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const margin = parseFloat(getComputedStyle(el).scrollMarginTop) || 0;
+      const s = document.scrollingElement;
+      const atBottom = s.scrollTop + window.innerHeight >= s.scrollHeight - 2;
+      return { off: Math.round(r.top - margin), atBottom, inView: r.top < window.innerHeight && r.bottom > 0 };
+    });
+    if (!where.inView || (Math.abs(where.off) > 4 && !where.atBottom)) throw new Error(`${state.name}: the part ${state.expectPart} is not scrolled to (${where.off}px from where it should be)`);
+  }
+  if (state.expectCards) {
+    const n = await page.locator('[data-preview="settings"] .settings-card').count();
+    if (n !== state.expectCards) throw new Error(`${state.name}: ${n} cards, not ${state.expectCards}`);
+  }
+  if (state.expectStatusLines !== undefined) {
+    // Only the registry's line, which reads no binding, is left.
+    const n = await page.locator('[data-preview="settings"] .settings-card-status').count();
+    if (n !== state.expectStatusLines) throw new Error(`${state.name}: ${n} status lines, not ${state.expectStatusLines}`);
+  }
+  if (state.expectUnsafeSwitch !== undefined) {
+    // The switch reads what Go says, not what was clicked.
+    const on = await page.locator('#settings-part-unsafe input[role="switch"]').isChecked();
+    if (on !== state.expectUnsafeSwitch) throw new Error(`${state.name}: the Unsafe Mode switch reads ${on ? "on" : "off"}`);
+  }
+  const onePage = state.window && /\[data-preview="(\w+)"\]/.exec(state.locator ?? "");
+  if (onePage) {
+    // pages.html stacks every page in one document; a window shot shows
+    // the one page its locator names, as the app's window would.
+    await page.evaluate((keep) => {
+      for (const el of document.querySelectorAll("[data-preview]")) if (el.getAttribute("data-preview") !== keep) el.remove();
+    }, onePage[1]);
+    await page.waitForTimeout(100);
+  }
+  if (state.expectGlow) {
+    // The edge covers the window, above every dialog, and takes no
+    // click; the badge says the same in words.
+    const glow = await page.locator(".unsafe-glow").first().evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const cs = getComputedStyle(el);
+      const above = [...document.querySelectorAll(".modal-backdrop, .wizard-backdrop, .corner-cards")].every((o) => Number(getComputedStyle(o).zIndex || 0) < Number(cs.zIndex));
+      return { covers: r.left === 0 && r.top === 0 && r.width === window.innerWidth && r.height === window.innerHeight, clicks: cs.pointerEvents, shadow: cs.boxShadow, above };
+    });
+    if (!glow.covers || glow.clicks !== "none" || !glow.shadow.includes("inset") || !glow.above) throw new Error(`${state.name}: the Unsafe Mode edge is ${JSON.stringify(glow)}`);
+    const badge = (await page.locator(".sidebar .unsafe-badge").first().innerText()).trim();
+    if (badge !== (state.expectBadge ?? "Unsafe Mode")) throw new Error(`${state.name}: the sidebar's badge reads "${badge}"`);
+  }
+  if (state.scrollTo) {
+    await page.locator(state.scrollTo).first().scrollIntoViewIfNeeded();
+    await page.waitForTimeout(100);
+  }
+  if (state.expectSwitchLabel) {
+    const label = await page.locator(state.locator).locator('label:has(input[type="checkbox"])').last().innerText();
+    if (label.trim() !== state.expectSwitchLabel) throw new Error(`${state.name}: the switch reads "${label.trim()}"`);
+  }
+  if (state.expectDisabledSwitch) {
+    // The switch cannot go on while AGENTS.md has nowhere to go: the
+    // script says so, not only the shot.
+    const box = page.locator(state.locator).locator('input[type="checkbox"]').last();
+    if (await box.isEnabled()) throw new Error(`${state.name}: the switch is enabled with no project folder`);
+  }
+  if (state.name === "agent-install-coding-agent") {
+    const checked = await page.locator('.modal input[type="radio"]:checked').getAttribute("value").catch(() => null);
+    const label = await page.locator('.modal label.check-row:has(input:checked)').innerText();
+    if (!label.includes("Claude skill")) throw new Error(`${state.name}: the wizard did not open on the Claude skill (${label}, ${checked})`);
+  }
+  if (state.saveCustom) {
+    // The custom provider, its URL, a key and a model typed, then
+    // Save: the mock stores the key and refuses the save.
+    await page.getByRole("radio", { name: "Custom endpoint (OpenAI-compatible)" }).click();
+    await page.locator('input[placeholder="https://llm.example.net/v1"]').fill("llm.example.net/v1");
+    await page.locator('input[type="password"]').first().fill("sk-preview-key");
+    await page.locator('input[placeholder^="pick one with Get models"]').fill("qwen3.8-flash");
+    await page.getByRole("button", { name: "Save provider settings" }).click();
+    await page.waitForTimeout(300);
+    // The refusal shown, and the key kept: the field says it is stored
+    // and is empty, so nothing asks for it again.
+    const text = await page.locator(".wizard").innerText();
+    if (!text.includes("the base URL must be an absolute http(s) URL")) throw new Error(`${state.name}: the refusal is not shown`);
+    const key = page.locator('input[type="password"]').first();
+    const ph = await key.getAttribute("placeholder");
+    const typed = await key.inputValue();
+    if (!ph?.startsWith("stored on this machine") || typed !== "") throw new Error(`${state.name}: the key field reads "${ph}" / "${typed}"`);
+  }
+  if (state.prepare) {
+    // Prepare images now, then a look at the foot: held while the
+    // mock's pull runs, released once it ends or is refused. The
+    // script says which, so the shot is not the only record.
+    await page.getByRole("button", { name: "Prepare images now" }).click();
+    await page.waitForTimeout(state.prepare === "held" ? 300 : 1200);
+    const foot = await page.locator(".wizard-foot button").evaluateAll((bs) => bs.map((b) => `${b.textContent.trim()}:${b.disabled ? "disabled" : "enabled"}`));
+    console.log(`  wizard-foot (${state.prepare}): ${foot.join(" ")}`);
+    const want = state.prepare === "held" ? ":disabled" : ":enabled";
+    if (!foot.every((f) => f.endsWith(want))) throw new Error(`a wizard-foot button is not ${want.slice(1)} in state ${state.name}`);
+  }
+  if (state.getModels) {
+    // The listing needs a key typed and the button pressed, as a
+    // person would; the mock answers by the hash.
+    await page.locator('input[type="password"]').first().fill("sk-ant-api03-preview");
+    await page.getByRole("button", { name: "Get models" }).click();
+    await page.waitForTimeout(300);
+  }
+  const file = path.join(outDir, `${state.name}-${scheme}.png`);
+  const modal = page.locator(state.locator ?? ".modal").first();
+  await (state.window ? page : (await modal.count()) ? modal : page).screenshot({ path: file });
+  console.log(`${file}  — ${state.note}`);
 }

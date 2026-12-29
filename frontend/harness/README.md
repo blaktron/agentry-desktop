@@ -59,10 +59,12 @@ new state that a person can reach gets a line in `e2e/states.ts`.
 
 ## `shots.mjs`
 
-`shots.mjs` starts the harness itself, opens each state in light and dark,
-runs the checks written beside the state, saves a screenshot and stops the
-harness again. Playwright is not a dependency of this app, so point
-`PLAYWRIGHT_MODULE` at an installation that has it:
+`shots.mjs` builds the harness in memory, opens each state in light and dark,
+runs the checks written beside the state and saves a screenshot. It needs no
+running harness, and the build it shoots is the source as it was at the
+start: an edit made during a run changes nothing in it. Playwright is not a
+dependency of this app, so point `PLAYWRIGHT_MODULE` at an installation that
+has it:
 
 ```
 cd frontend
@@ -75,7 +77,7 @@ git. Environment and options:
 
 - `STATES=name1,name2` limits the run to a comma-separated subset of state
   names.
-- `HARNESS_PORT` sets the port the harness is started on (default 5199).
+- `JOBS` is how many pages are open at once (default 4).
 
 Each entry of the `states` list in `shots.mjs` has a `name`, a `url` (entry
 and hash), a `note` and optional steps and assertions:
