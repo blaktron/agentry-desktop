@@ -1,6 +1,7 @@
 package selfupdate_test
 
 import (
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"strings"
@@ -241,6 +242,28 @@ func TestVerifyRefusesASignatureMarkedWithAnotherAlgorithm(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "EdDSA") {
 		t.Errorf("message %q does not name the algorithm it expected", err)
+	}
+}
+
+// minisign's default key is an SLH-DSA one, and this build accepts Ed25519
+// signatures only: such a key must not enter a set, and nothing it signs
+// verifies.
+func TestASLHDSAKeyIsRefused(t *testing.T) {
+	pub, priv, err := minisign.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pub.Algorithm() != minisign.SLHDSA {
+		t.Fatalf("the library's default key has algorithm %#04x, not SLH-DSA: this test proves nothing", pub.Algorithm())
+	}
+	file := &selfupdate.KeyFile{Keys: []selfupdate.KeyEntry{{Name: "prod", PublicKey: pub.String(), KeyID: fmt.Sprintf("%016X", pub.ID())}}}
+	if _, err := file.KeySet(); err == nil || !strings.Contains(err.Error(), "Ed25519") {
+		t.Errorf("KeySet err = %v, want a refusal that names Ed25519", err)
+	}
+
+	_, entry := keystest.Key(t, "prod", false)
+	if _, err := keystest.Set(t, entry).Verify([]byte(sums), minisign.Sign(priv, []byte(sums))); !errors.Is(err, selfupdate.ErrBadSignature) {
+		t.Errorf("Verify err = %v, want ErrBadSignature", err)
 	}
 }
 

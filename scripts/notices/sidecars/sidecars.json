@@ -2,7 +2,7 @@
   {
     "sidecar": "whisper",
     "name": "whisper.cpp",
-    "version": "v1.9.5",
+    "version": "v1.9.6",
     "spdx": "MIT",
     "file": "whisper.cpp-LICENSE.txt"
   },
@@ -23,56 +23,56 @@
   {
     "sidecar": "whisper",
     "name": "llamafile sgemm",
-    "version": "in whisper.cpp v1.9.5's ggml",
+    "version": "in whisper.cpp v1.9.6's ggml",
     "spdx": "MIT",
     "file": "llamafile-sgemm-LICENSE.txt"
   },
   {
     "sidecar": "whisper",
     "name": "YaRN",
-    "version": "in whisper.cpp v1.9.5's ggml",
+    "version": "in whisper.cpp v1.9.6's ggml",
     "spdx": "MIT",
     "file": "yarn-LICENSE.txt"
   },
   {
     "sidecar": "whisper",
     "name": "Arm optimized-routines (arm64)",
-    "version": "in whisper.cpp v1.9.5's ggml",
+    "version": "in whisper.cpp v1.9.6's ggml",
     "spdx": "MIT OR Apache-2.0 WITH LLVM-exception",
     "file": "arm-optimized-routines-LICENSE.txt"
   },
   {
     "sidecar": "whisper",
     "name": "Vulkan-Headers",
-    "version": "v1.4.366",
+    "version": "v1.4.370",
     "spdx": "Apache-2.0 OR MIT",
     "file": "Vulkan-Headers-LICENSE.md.txt"
   },
   {
     "sidecar": "whisper",
     "name": "Vulkan-Headers",
-    "version": "v1.4.366",
+    "version": "v1.4.370",
     "spdx": "Apache-2.0",
     "file": "Vulkan-Headers-LICENSES-Apache-2.0.txt"
   },
   {
     "sidecar": "whisper",
     "name": "Vulkan-Headers",
-    "version": "v1.4.366",
+    "version": "v1.4.370",
     "spdx": "MIT",
     "file": "Vulkan-Headers-LICENSES-MIT.txt"
   },
   {
     "sidecar": "whisper",
     "name": "Vulkan-Loader",
-    "version": "v1.4.366",
+    "version": "v1.4.370",
     "spdx": "Apache-2.0",
     "file": "Vulkan-Loader-LICENSE.txt"
   },
   {
     "sidecar": "diarize",
     "name": "sherpa-onnx",
-    "version": "v2.0.1",
+    "version": "v2.0.3",
     "spdx": "Apache-2.0",
     "file": "sherpa-onnx-LICENSE.txt"
   },
@@ -93,7 +93,7 @@
   {
     "sidecar": "diarize",
     "name": "kaldi-native-fbank",
-    "version": "v1.22.4",
+    "version": "v1.23.1",
     "spdx": "Apache-2.0",
     "file": "kaldi-native-fbank-LICENSE.txt"
   },
@@ -114,14 +114,14 @@
   {
     "sidecar": "diarize",
     "name": "kaldi-decoder",
-    "version": "v0.3.0",
+    "version": "v0.4.0",
     "spdx": "Apache-2.0",
     "file": "kaldi-decoder-LICENSE.txt"
   },
   {
     "sidecar": "diarize",
     "name": "kaldifst",
-    "version": "v1.8.0",
+    "version": "v1.9.0",
     "spdx": "Apache-2.0",
     "file": "kaldifst-LICENSE.txt"
   },
