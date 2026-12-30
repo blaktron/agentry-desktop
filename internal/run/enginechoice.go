@@ -166,12 +166,7 @@ var (
 		return st.EngineChoice, nil
 	}
 	saveEngineChoice = func(choice string) error {
-		st, err := settings.Load()
-		if err != nil {
-			return err
-		}
-		st.EngineChoice = choice
-		return settings.Save(st)
+		return settings.Update(func(s *settings.Settings) error { s.EngineChoice = choice; return nil })
 	}
 	dockerContexts = func(ctx context.Context) ([]string, error) {
 		cmd := exec.CommandContext(ctx, engineBin(dockerx.KindDocker), "context", "ls", "--format", "{{.Name}}") //nolint:gosec // the docker CLI, fixed args

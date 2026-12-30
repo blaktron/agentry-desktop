@@ -319,30 +319,33 @@ func SetHomeCardShown(kind string, shown bool) error {
 	if !slices.Contains(homeSwitches, kind) {
 		return fmt.Errorf("%q is not a Home card that can be shown or hidden", kind)
 	}
-	s, l, err := usableHome()
-	if err != nil {
-		return err
-	}
-	found := false
-	for i := range l.Cards {
-		if l.Cards[i].Kind == kind {
-			l.Cards[i].Hidden = !shown
-			found = true
+	return changeHome(func(l *HomeLayout) (bool, error) {
+		found := false
+		for i := range l.Cards {
+			if l.Cards[i].Kind == kind {
+				l.Cards[i].Hidden = !shown
+				found = true
+			}
 		}
-	}
-	if !found {
-		if !shown {
-			// A card the layout lacks is already not drawn.
-			return nil
+		if !found {
+			if !shown {
+				// A card the layout lacks is already not drawn.
+				return false, nil
+			}
+			l.Cards = append(l.Cards, addedCard(kind))
 		}
-		c := card(kind)
-		if kind == HomeScheduled || kind == HomeMeetings {
-			c.Size = HomeLarge
-		}
-		l.Cards = append(l.Cards, c)
+		return true, nil
+	})
+}
+
+// addedCard is the card of kind as it is added to a stored layout: at its
+// kind's size, the Scheduled and Meeting notes cards Large.
+func addedCard(kind string) HomeCard {
+	c := card(kind)
+	if kind == HomeScheduled || kind == HomeMeetings {
+		c.Size = HomeLarge
 	}
-	s.Home = &l
-	return Save(s)
+	return c
 }
 
 // PinScheduledToHome is the Scheduled page's Pin to Home: the Scheduled
@@ -354,30 +357,26 @@ func PinScheduledToHome() error { return SetHomeCardShown(HomeScheduled, true) }
 // every other card, unless the layout has one already, shown or hidden, so
 // a card the person hid stays hidden.
 func AddMeetingsToHome() error {
-	_, l, err := usableHome()
-	if err != nil {
-		return err
-	}
-	if slices.ContainsFunc(l.Cards, func(c HomeCard) bool { return c.Kind == HomeMeetings }) {
-		return nil
-	}
-	return SetHomeCardShown(HomeMeetings, true)
+	return changeHome(func(l *HomeLayout) (bool, error) {
+		if slices.ContainsFunc(l.Cards, func(c HomeCard) bool { return c.Kind == HomeMeetings }) {
+			return false, nil
+		}
+		l.Cards = append(l.Cards, addedCard(HomeMeetings))
+		return true, nil
+	})
 }
 
 // UnpinScheduledFromHome removes the Scheduled card, hidden or not; a Home
 // without one is left as it is.
 func UnpinScheduledFromHome() error {
-	s, l, err := usableHome()
-	if err != nil {
-		return err
-	}
-	cards := slices.DeleteFunc(slices.Clone(l.Cards), func(c HomeCard) bool { return c.Kind == HomeScheduled })
-	if len(cards) == len(l.Cards) {
-		return nil
-	}
-	l.Cards = cards
-	s.Home = &l
-	return Save(s)
+	return changeHome(func(l *HomeLayout) (bool, error) {
+		cards := slices.DeleteFunc(slices.Clone(l.Cards), func(c HomeCard) bool { return c.Kind == HomeScheduled })
+		if len(cards) == len(l.Cards) {
+			return false, nil
+		}
+		l.Cards = cards
+		return true, nil
+	})
 }
 
 // Home's grid: four columns, a card one to four of them wide and one to
@@ -404,24 +403,21 @@ func cardAt(l HomeLayout, i int, kind string) error {
 // others keeping theirs; hidden cards keep their places among them. A move
 // to its own place writes nothing.
 func MoveHomeCard(from int, kind string, to int) error {
-	s, l, err := usableHome()
-	if err != nil {
-		return err
-	}
-	if err := cardAt(l, from, kind); err != nil {
-		return err
-	}
-	if to < 0 || to >= len(l.Cards) {
-		return fmt.Errorf("there is no place %d on Home", to)
-	}
-	if from == to {
-		return nil
-	}
-	c := l.Cards[from]
-	cards := slices.Delete(slices.Clone(l.Cards), from, from+1)
-	l.Cards = slices.Insert(cards, to, c)
-	s.Home = &l
-	return Save(s)
+	return changeHome(func(l *HomeLayout) (bool, error) {
+		if err := cardAt(*l, from, kind); err != nil {
+			return false, err
+		}
+		if to < 0 || to >= len(l.Cards) {
+			return false, fmt.Errorf("there is no place %d on Home", to)
+		}
+		if from == to {
+			return false, nil
+		}
+		c := l.Cards[from]
+		cards := slices.Delete(slices.Clone(l.Cards), from, from+1)
+		l.Cards = slices.Insert(cards, to, c)
+		return true, nil
+	})
 }
 
 // SizeHomeCard sets the card at i (of kind) to cols wide and rows tall on
@@ -430,20 +426,17 @@ func SizeHomeCard(i int, kind string, cols, rows int) error {
 	if cols < 1 || cols > HomeMaxCols || rows < 1 || rows > HomeMaxRows {
 		return fmt.Errorf("a Home card is 1 to %d columns wide and 1 to %d rows tall, not %d by %d", HomeMaxCols, HomeMaxRows, cols, rows)
 	}
-	s, l, err := usableHome()
-	if err != nil {
-		return err
-	}
-	if err := cardAt(l, i, kind); err != nil {
-		return err
-	}
-	if l.Cards[i].Cols == cols && l.Cards[i].Rows == rows {
-		return nil
-	}
-	l.Cards = slices.Clone(l.Cards)
-	l.Cards[i].Cols, l.Cards[i].Rows = cols, rows
-	s.Home = &l
-	return Save(s)
+	return changeHome(func(l *HomeLayout) (bool, error) {
+		if err := cardAt(*l, i, kind); err != nil {
+			return false, err
+		}
+		if l.Cards[i].Cols == cols && l.Cards[i].Rows == rows {
+			return false, nil
+		}
+		l.Cards = slices.Clone(l.Cards)
+		l.Cards[i].Cols, l.Cards[i].Rows = cols, rows
+		return true, nil
+	})
 }
 
 // The themes Settings → Home offers, in its order. System follows the
@@ -472,18 +465,10 @@ func SetTheme(name string) error {
 	if !slices.Contains(Themes, name) {
 		return fmt.Errorf("%q is not a theme Agentry Desktop has", name)
 	}
-	s, err := Load()
-	if err != nil {
-		return err
-	}
 	if name == ThemeSystem {
 		name = ""
 	}
-	if s.Theme == name {
-		return nil
-	}
-	s.Theme = name
-	return Save(s)
+	return Update(func(s *Settings) error { s.Theme = name; return nil })
 }
 
 // HomeAgentNow is the persistent agent Home's agent card runs, by its name:
@@ -500,31 +485,14 @@ func HomeAgentNow() (string, error) {
 // SetHomeAgent stores the agent Home's agent card runs: "" for Agentry
 // Helper. The caller has checked the name.
 func SetHomeAgent(name string) error {
-	s, err := Load()
-	if err != nil {
-		return err
-	}
-	if s.HomeAgent == name {
-		return nil
-	}
-	s.HomeAgent = name
-	return Save(s)
+	return Update(func(s *Settings) error { s.HomeAgent = name; return nil })
 }
 
 // ResetHome removes the stored layout and the agent card's agent, so Home
 // is the starting Home for the Where to run again. It is the one change a newer layout takes, because
 // the person asked for it.
 func ResetHome() error {
-	s, err := Load()
-	if err != nil {
-		return err
-	}
-	if s.Home == nil && s.HomeAgent == "" {
-		return nil
-	}
-	s.Home = nil
-	s.HomeAgent = ""
-	return Save(s)
+	return Update(func(s *Settings) error { s.Home, s.HomeAgent = nil, ""; return nil })
 }
 
 // Pins: four to a Pinned card, at most four Pinned cards, so at most 16
@@ -554,20 +522,25 @@ func (p HomePin) is(ref, registry string) bool {
 	return p.Ref == ref && Normalize(p.Registry) == Normalize(registry)
 }
 
-// usableHome loads the settings and the layout a change may be made to.
-func usableHome() (Settings, HomeLayout, error) {
-	s, err := Load()
-	if err != nil {
-		return Settings{}, HomeLayout{}, err
-	}
-	l, st := homeOf(s)
-	switch st {
-	case homeNewer:
-		return s, l, errNewerHome
-	case homeUnreadable:
-		return s, l, errUnreadableHome
-	}
-	return s, l, nil
+// changeHome changes the layout: change gets the one Home has now, and
+// what it leaves is stored when it says it changed something. A layout this
+// app keeps rather than uses is refused.
+func changeHome(change func(*HomeLayout) (bool, error)) error {
+	return Update(func(s *Settings) error {
+		l, st := homeOf(*s)
+		switch st {
+		case homeNewer:
+			return errNewerHome
+		case homeUnreadable:
+			return errUnreadableHome
+		}
+		changed, err := change(&l)
+		if err != nil || !changed {
+			return err
+		}
+		s.Home = &l
+		return nil
+	})
 }
 
 func pinnedIn(l HomeLayout, ref, registry string) bool {
@@ -598,66 +571,59 @@ func PinToHome(ref, registry string) error {
 	if !validPinRef(ref) {
 		return fmt.Errorf("%q is not a QuickAgent to pin: a pin names namespace/name", ref)
 	}
-	s, l, err := usableHome()
-	if err != nil {
-		return err
-	}
-	if pinnedIn(l, ref, registry) {
-		return nil
-	}
-	pin := HomePin{Ref: ref, Registry: Normalize(registry)}
-	cards := 0
-	for i := range l.Cards {
-		if l.Cards[i].Kind != HomePinned {
-			continue
+	return changeHome(func(l *HomeLayout) (bool, error) {
+		if pinnedIn(*l, ref, registry) {
+			return false, nil
 		}
-		cards++
-		if len(l.Cards[i].Pins) < PinsPerCard {
-			l.Cards[i].Pins = append(l.Cards[i].Pins, pin)
-			s.Home = &l
-			return Save(s)
+		pin := HomePin{Ref: ref, Registry: Normalize(registry)}
+		cards := 0
+		for i := range l.Cards {
+			if l.Cards[i].Kind != HomePinned {
+				continue
+			}
+			cards++
+			if len(l.Cards[i].Pins) < PinsPerCard {
+				l.Cards[i].Pins = append(l.Cards[i].Pins, pin)
+				return true, nil
+			}
 		}
-	}
-	if cards >= MaxPinnedCards {
-		return ErrHomeFull
-	}
-	l.Cards = append(l.Cards, HomeCard{Kind: HomePinned, Size: HomeLarge, Pins: []HomePin{pin}})
-	s.Home = &l
-	return Save(s)
+		if cards >= MaxPinnedCards {
+			return false, ErrHomeFull
+		}
+		l.Cards = append(l.Cards, HomeCard{Kind: HomePinned, Size: HomeLarge, Pins: []HomePin{pin}})
+		return true, nil
+	})
 }
 
 // unpin removes the pins match picks and every Pinned card left empty,
 // and saves when anything went.
 func unpin(match func(HomePin) bool) error {
-	s, l, err := usableHome()
-	if err != nil {
-		return err
-	}
-	changed := false
-	cards := l.Cards[:0:0]
-	for _, c := range l.Cards {
-		if c.Kind == HomePinned {
-			kept := c.Pins[:0:0]
-			for _, p := range c.Pins {
-				if match(p) {
-					changed = true
+	return changeHome(func(l *HomeLayout) (bool, error) {
+		changed := false
+		cards := l.Cards[:0:0]
+		for _, c := range l.Cards {
+			if c.Kind == HomePinned {
+				kept := c.Pins[:0:0]
+				for _, p := range c.Pins {
+					if match(p) {
+						changed = true
+						continue
+					}
+					kept = append(kept, p)
+				}
+				if len(kept) == 0 && len(c.Pins) > 0 {
 					continue
 				}
-				kept = append(kept, p)
+				c.Pins = kept
 			}
-			if len(kept) == 0 && len(c.Pins) > 0 {
-				continue
-			}
-			c.Pins = kept
+			cards = append(cards, c)
 		}
-		cards = append(cards, c)
-	}
-	if !changed {
-		return nil
-	}
-	l.Cards = cards
-	s.Home = &l
-	return Save(s)
+		if !changed {
+			return false, nil
+		}
+		l.Cards = cards
+		return true, nil
+	})
 }
 
 // UnpinFromHome removes the pin of ref from registry; one not pinned is

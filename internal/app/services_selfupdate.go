@@ -224,12 +224,7 @@ func (u *SelfUpdateAPI) SelfUpdateCheckNow() (*SelfUpdateView, error) {
 // SetSelfUpdateCheckEnabled writes the toggle and, when it is turned on,
 // checks at once.
 func (u *SelfUpdateAPI) SetSelfUpdateCheckEnabled(enabled bool) (*SelfUpdateView, error) {
-	s, err := settings.Load()
-	if err != nil {
-		return nil, err
-	}
-	s.CheckForUpdates = &enabled
-	if err := settings.Save(s); err != nil {
+	if err := settings.Update(func(s *settings.Settings) error { s.CheckForUpdates = &enabled; return nil }); err != nil {
 		return nil, err
 	}
 	if enabled {
@@ -446,12 +441,7 @@ func (u *SelfUpdateAPI) report(p SelfUpdateProgress) {
 // replaced itself without ever having been asked would be a surprise the
 // next time it opened, however well the bytes verified.
 func (u *SelfUpdateAPI) SetInstallOnQuit(on bool) (*SelfUpdateView, error) {
-	s, err := settings.Load()
-	if err != nil {
-		return nil, err
-	}
-	s.InstallUpdatesOnQuit = on
-	if err := settings.Save(s); err != nil {
+	if err := settings.Update(func(s *settings.Settings) error { s.InstallUpdatesOnQuit = on; return nil }); err != nil {
 		return nil, err
 	}
 	return u.SelfUpdateStatus()

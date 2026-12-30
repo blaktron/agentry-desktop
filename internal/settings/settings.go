@@ -16,6 +16,7 @@
 package settings
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"net"
@@ -30,6 +31,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/blaktron/agentry-cli/pkg/configdir"
+	"github.com/blaktron/agentry-cli/pkg/dirpublish"
 	"github.com/blaktron/agentry-cli/pkg/runner/localrun"
 	"github.com/blaktron/agentry-cli/pkg/runner/policy"
 	"github.com/blaktron/agentry-cli/pkg/runner/spec"
@@ -375,10 +377,27 @@ func Path() (string, error) {
 	return filepath.Join(dir, "desktop.yaml"), nil
 }
 
+// fileMu keeps this process's reads of the settings file and its changes
+// to it apart. A change holds it across the read, the change and the write,
+// so two at once both count; a read holds it because Windows refuses to
+// replace a file this process has open, and a replacement that has to move
+// the old file aside first (dirpublish.ReplaceFile, when a scanner holds
+// it) leaves an instant with no file.
+var fileMu sync.RWMutex
+
 // Load reads the settings; a missing file yields the shippable default
-// (the production registry, nothing signed in). A registry the machine
-// settings pin is the default whatever the file says.
+// (the production registry, nothing signed in). A file that is there and
+// cannot be read, or is empty, is an error: read as the default, it would
+// be written over by the next change. A registry the machine settings pin
+// is the default whatever the file says.
 func Load() (Settings, error) {
+	fileMu.RLock()
+	defer fileMu.RUnlock()
+	return read()
+}
+
+// read is Load for a caller that holds fileMu.
+func read() (Settings, error) {
 	path, err := Path()
 	if err != nil {
 		return Settings{}, err
@@ -391,106 +410,125 @@ func Load() (Settings, error) {
 				Registries:      []Registry{{URL: DefaultRegistryURL}},
 			}.applyPin(), nil
 		}
-		return Settings{}, fmt.Errorf("read %s: %w", path, err)
+		return Settings{}, fmt.Errorf("the settings file cannot be read: %w", err)
+	}
+	var doc yaml.Node
+	if err := yaml.Unmarshal(raw, &doc); err != nil {
+		return Settings{}, unusable(path, "cannot be read", err)
+	}
+	if doc.IsZero() {
+		return Settings{}, unusable(path, "is empty", nil)
 	}
 	var s Settings
-	if err := yaml.Unmarshal(raw, &s); err != nil {
-		return Settings{}, fmt.Errorf("parse %s: %w", path, err)
+	if err := doc.Decode(&s); err != nil {
+		return Settings{}, unusable(path, "cannot be read", err)
 	}
 	return s.applyPin(), nil
 }
 
-// saveMu serializes this process's writes of the settings file, so the
-// Unsafe Mode switch a write keeps is the one on disk at that moment.
-var saveMu sync.Mutex
+// unusable is the error for a settings file that is there and holds no
+// settings this app can read: what is wrong with it, and what the person
+// can do, since the app neither guesses at it nor writes over it.
+func unusable(path, what string, err error) error {
+	const todo = "Agentry Desktop leaves it as it is: put back a copy you kept, or delete the file to start with fresh settings"
+	if err != nil {
+		return fmt.Errorf("the settings file %s %s (%w). %s", path, what, err, todo)
+	}
+	return fmt.Errorf("the settings file %s %s. %s", path, what, todo)
+}
 
-// Save writes the settings file with 0600 permissions (it may carry a PAT
-// when the keychain is unavailable).
+// Update changes the settings: change gets the ones in the file now, and
+// what it leaves in them is written, with nothing else read or written in
+// between. Its error leaves the file as it was, and so does a change that
+// changes nothing. change must not call this package's Load, Update or a
+// function that does: they wait for it to return.
 //
-// It never changes the Unsafe Mode switch, an application server's lifted
-// script screening, Meeting notes' switch, its automatic list or its sending to
-// the Assistant, computer use's switches, or whether the Assistant runs QuickAgents without asking: whatever s says, the file keeps the values it has. Every
-// other setting is saved by a binding that loads, changes one field and
-// saves, with no lock across the three; were the switch saved the same
-// way, a save that loaded it on before it was turned off would turn it
-// back on with no confirmation. SetUnsafeMode, SetScreeningOff,
-// SetMeetingNotesOn, SetComputerUse and SetKeepWhatAgentSaw are their one
-// writers.
+// Update never changes the Unsafe Mode switch, an application server's
+// lifted script screening, Meeting notes' switch, its automatic list or its
+// sending to the Assistant, computer use's switches, or whether the
+// Assistant runs QuickAgents without asking: whatever change does, the file
+// keeps the values it has. Each is turned on only after a native
+// confirmation, by its one writer: SetUnsafeMode, SetScreeningOff,
+// SetMeetingNotesOn, SetMeetingAutomatic, SetMeetingSendToAssistant,
+// SetComputerUse, SetKeepWhatAgentSaw and SetAssistantRunsWithoutAsking.
+func Update(change func(*Settings) error) error {
+	return update(func(s *Settings) error {
+		held := *s
+		held.ScreeningOff = slices.Clone(s.ScreeningOff)
+		held.MeetingNotes.Automatic = slices.Clone(s.MeetingNotes.Automatic)
+		if err := change(s); err != nil {
+			return err
+		}
+		s.UnsafeMode = held.UnsafeMode
+		s.ScreeningOff = held.ScreeningOff
+		s.MeetingNotes.On = held.MeetingNotes.On
+		s.MeetingNotes.Automatic = held.MeetingNotes.Automatic
+		s.MeetingNotes.SendToAssistant = held.MeetingNotes.SendToAssistant
+		s.ComputerUse = held.ComputerUse
+		s.AssistantRunsWithoutAsking = held.AssistantRunsWithoutAsking
+		return nil
+	})
+}
+
+// update is Update for the one writers of the switches Update keeps.
+func update(change func(*Settings) error) error {
+	fileMu.Lock()
+	defer fileMu.Unlock()
+	s, err := read()
+	if err != nil {
+		return err
+	}
+	before, err := yaml.Marshal(s)
+	if err != nil {
+		return fmt.Errorf("encode settings: %w", err)
+	}
+	if err := change(&s); err != nil {
+		return err
+	}
+	after, err := yaml.Marshal(s)
+	if err != nil {
+		return fmt.Errorf("encode settings: %w", err)
+	}
+	if bytes.Equal(before, after) {
+		return nil
+	}
+	return write(after)
+}
+
+// Save puts s in place of every setting but the switches Update keeps. It
+// is for settings made whole, as a test's are: saving a copy read earlier
+// undoes whatever was written since, so a change goes through Update.
 func Save(s Settings) error {
-	saveMu.Lock()
-	defer saveMu.Unlock()
-	cur, err := Load()
-	s.UnsafeMode = err == nil && cur.UnsafeMode
-	s.ScreeningOff = nil
-	if err == nil {
-		s.ScreeningOff = cur.ScreeningOff
-	}
-	s.MeetingNotes.On = err == nil && cur.MeetingNotes.On
-	s.MeetingNotes.SendToAssistant = err == nil && cur.MeetingNotes.SendToAssistant
-	s.MeetingNotes.Automatic = nil
-	if err == nil {
-		s.MeetingNotes.Automatic = cur.MeetingNotes.Automatic
-	}
-	s.ComputerUse = ComputerUse{}
-	if err == nil {
-		s.ComputerUse = cur.ComputerUse
-	}
-	s.AssistantRunsWithoutAsking = err == nil && cur.AssistantRunsWithoutAsking
-	return write(s)
+	return Update(func(cur *Settings) error {
+		*cur = s
+		return nil
+	})
 }
 
 // SetComputerUse writes computer use's switch, and nothing else. The caller
 // is the one binding that may: YourComputerAPI.SetComputerUse, after the
 // native confirmation when it turns it on.
 func SetComputerUse(on bool) error {
-	saveMu.Lock()
-	defer saveMu.Unlock()
-	s, err := Load()
-	if err != nil {
-		return err
-	}
-	s.ComputerUse.On = on
-	return write(s)
+	return update(func(s *Settings) error { s.ComputerUse.On = on; return nil })
 }
 
 // SetKeepWhatAgentSaw writes whether screenshots are kept, and nothing
 // else.
 func SetKeepWhatAgentSaw(on bool) error {
-	saveMu.Lock()
-	defer saveMu.Unlock()
-	s, err := Load()
-	if err != nil {
-		return err
-	}
-	s.ComputerUse.Keep = on
-	return write(s)
+	return update(func(s *Settings) error { s.ComputerUse.Keep = on; return nil })
 }
 
 // SetWhatsNewSeen writes the version whose What's new the person last saw,
 // and nothing else.
 func SetWhatsNewSeen(version string) error {
-	saveMu.Lock()
-	defer saveMu.Unlock()
-	s, err := Load()
-	if err != nil {
-		return err
-	}
-	s.WhatsNewSeen = version
-	return write(s)
+	return Update(func(s *Settings) error { s.WhatsNewSeen = version; return nil })
 }
 
 // SetMeetingNotesOn writes Meeting notes' switch and nothing else. The
 // caller is the one binding that may: MeetingAPI's TurnOn after the native
 // confirmation, and its TurnOff.
 func SetMeetingNotesOn(on bool) error {
-	saveMu.Lock()
-	defer saveMu.Unlock()
-	s, err := Load()
-	if err != nil {
-		return err
-	}
-	s.MeetingNotes.On = on
-	return write(s)
+	return update(func(s *Settings) error { s.MeetingNotes.On = on; return nil })
 }
 
 // SetMeetingAutomatic adds a meeting app to the list whose calls are
@@ -498,46 +536,28 @@ func SetMeetingNotesOn(on bool) error {
 // caller is the one binding that may: MeetingAPI's SetAutomatic, after the
 // native confirmation when it adds.
 func SetMeetingAutomatic(key string, on bool) error {
-	saveMu.Lock()
-	defer saveMu.Unlock()
-	s, err := Load()
-	if err != nil {
-		return err
-	}
-	list := slices.DeleteFunc(slices.Clone(s.MeetingNotes.Automatic), func(k string) bool { return k == key })
-	if on {
-		list = append(list, key)
-	}
-	s.MeetingNotes.Automatic = list
-	return write(s)
+	return update(func(s *Settings) error {
+		list := slices.DeleteFunc(slices.Clone(s.MeetingNotes.Automatic), func(k string) bool { return k == key })
+		if on {
+			list = append(list, key)
+		}
+		s.MeetingNotes.Automatic = list
+		return nil
+	})
 }
 
 // SetMeetingSendToAssistant writes whether transcripts go to the Assistant,
 // and nothing else. The caller is the one binding that may: MeetingAPI's
 // SetSendToAssistant, after the native confirmation when it turns it on.
 func SetMeetingSendToAssistant(on bool) error {
-	saveMu.Lock()
-	defer saveMu.Unlock()
-	s, err := Load()
-	if err != nil {
-		return err
-	}
-	s.MeetingNotes.SendToAssistant = on
-	return write(s)
+	return update(func(s *Settings) error { s.MeetingNotes.SendToAssistant = on; return nil })
 }
 
 // SetUnsafeMode writes the Unsafe Mode switch and nothing else. The caller
 // is the one binding that may: RunAPI.SetUnsafeMode, after the native
 // confirmation and the image's pull when it is turning it on.
 func SetUnsafeMode(on bool) error {
-	saveMu.Lock()
-	defer saveMu.Unlock()
-	s, err := Load()
-	if err != nil {
-		return err
-	}
-	s.UnsafeMode = on
-	return write(s)
+	return update(func(s *Settings) error { s.UnsafeMode = on; return nil })
 }
 
 // SetAssistantRunsWithoutAsking writes whether the Assistant's runs start
@@ -545,39 +565,31 @@ func SetUnsafeMode(on bool) error {
 // binding that may: PersistentAPI.SetAssistantRunsWithoutAsking, after the
 // native confirmation when it turns it on.
 func SetAssistantRunsWithoutAsking(on bool) error {
-	saveMu.Lock()
-	defer saveMu.Unlock()
-	s, err := Load()
-	if err != nil {
-		return err
-	}
-	s.AssistantRunsWithoutAsking = on
-	return write(s)
+	return update(func(s *Settings) error { s.AssistantRunsWithoutAsking = on; return nil })
 }
 
 // SetScreeningOff writes whether a library application's own script
 // screening is lifted, and nothing else. No binding of this version calls
 // it: the person's list of applications holds each server's variables.
 func SetScreeningOff(id string, lifted bool) error {
-	saveMu.Lock()
-	defer saveMu.Unlock()
-	s, err := Load()
-	if err != nil {
-		return err
-	}
-	s.ScreeningOff = slices.DeleteFunc(s.ScreeningOff, func(x string) bool { return x == id })
-	if lifted {
-		s.ScreeningOff = append(s.ScreeningOff, id)
-		slices.Sort(s.ScreeningOff)
-	}
-	return write(s)
+	return update(func(s *Settings) error {
+		s.ScreeningOff = slices.DeleteFunc(s.ScreeningOff, func(x string) bool { return x == id })
+		if lifted {
+			s.ScreeningOff = append(s.ScreeningOff, id)
+			slices.Sort(s.ScreeningOff)
+		}
+		return nil
+	})
 }
 
 // IsScreeningOff says the person lifted the application server's own
 // script screening.
 func (s Settings) IsScreeningOff(id string) bool { return slices.Contains(s.ScreeningOff, id) }
 
-func write(s Settings) error {
+// write replaces the settings file whole, by rename, so a crash or a full
+// disk leaves the previous one. Its permissions are 0600: it may carry a
+// token when the keychain is unavailable.
+func write(raw []byte) error {
 	path, err := Path()
 	if err != nil {
 		return err
@@ -585,15 +597,12 @@ func write(s Settings) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return fmt.Errorf("create config dir: %w", err)
 	}
-	raw, err := yaml.Marshal(s)
-	if err != nil {
-		return fmt.Errorf("encode settings: %w", err)
-	}
-	if err := os.WriteFile(path, raw, 0o600); err != nil {
-		return fmt.Errorf("write %s: %w", path, err)
-	}
-	if err := os.Chmod(path, 0o600); err != nil {
+	// The replacement keeps the permissions of the file that is there.
+	if err := os.Chmod(path, 0o600); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("chmod %s: %w", path, err)
+	}
+	if err := dirpublish.ReplaceFile(path, raw, 0o600); err != nil {
+		return fmt.Errorf("the settings could not be saved, and the ones there are kept: %w", err)
 	}
 	return nil
 }
@@ -603,15 +612,7 @@ func write(s Settings) error {
 // no-op when the flag is already set, and it writes a fresh settings file
 // (with the shippable default registry) when none exists yet.
 func SetOnboarded() error {
-	s, err := Load()
-	if err != nil {
-		return err
-	}
-	if s.Onboarded {
-		return nil
-	}
-	s.Onboarded = true
-	return Save(s)
+	return Update(func(s *Settings) error { s.Onboarded = true; return nil })
 }
 
 // Normalize canonicalizes a registry URL for storage and comparison.
@@ -785,28 +786,27 @@ func StoreToken(regURL, token string) (string, error) {
 	}
 	if kerr := keyring.Set(KeyringService, host, token); kerr == nil {
 		// A stale file-fallback copy must not linger once the keychain works.
-		s, err := Load()
-		if err == nil {
-			if e := s.Find(regURL); e != nil && e.Token != "" {
+		err := Update(func(s *Settings) error {
+			if e := s.Find(regURL); e != nil {
 				e.Token = ""
-				if err := Save(s); err != nil {
-					return "keyring", fmt.Errorf("token stored in keychain, but clearing the file fallback failed: %w", err)
-				}
 			}
+			return nil
+		})
+		if err != nil {
+			return "keyring", fmt.Errorf("token stored in keychain, but clearing the file fallback failed: %w", err)
 		}
 		return "keyring", nil
 	}
-	s, err := Load()
+	err = Update(func(s *Settings) error {
+		e := s.Find(regURL)
+		if e == nil {
+			s.Upsert(Registry{URL: regURL})
+			e = s.Find(regURL)
+		}
+		e.Token = token
+		return nil
+	})
 	if err != nil {
-		return "", err
-	}
-	e := s.Find(regURL)
-	if e == nil {
-		s.Upsert(Registry{URL: regURL})
-		e = s.Find(regURL)
-	}
-	e.Token = token
-	if err := Save(s); err != nil {
 		return "", err
 	}
 	return "file", nil
@@ -824,22 +824,21 @@ func DeleteToken(regURL string) error {
 	if _, reg := s.SignInFor(regURL); reg != "" && reg != Normalize(regURL) {
 		urls = append(urls, reg)
 	}
-	changed := false
 	for _, u := range urls {
 		if host, err := Host(u); err == nil {
 			// ErrNotFound is fine; any other keychain error still lets the
 			// file fallback be cleared below.
 			_ = keyring.Delete(KeyringService, host)
 		}
-		if e := s.Find(u); e != nil && e.Token != "" {
-			e.Token = ""
-			changed = true
+	}
+	return Update(func(s *Settings) error {
+		for _, u := range urls {
+			if e := s.Find(u); e != nil {
+				e.Token = ""
+			}
 		}
-	}
-	if changed {
-		return Save(s)
-	}
-	return nil
+		return nil
+	})
 }
 
 // ForgetKeychain removes every keychain entry under KeyringService: the

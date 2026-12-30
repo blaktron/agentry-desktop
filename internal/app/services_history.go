@@ -949,12 +949,7 @@ func (r *RunAPI) DownloadHostedOutput(reg, runID string) (*HostedRecordView, err
 // SetRememberRuns turns Remember recent runs on or off. Off clears the
 // history and stops its writes; no run folder is touched either way.
 func (s *SettingsAPI) SetRememberRuns(on bool) (*RunDefaultsView, error) {
-	st, err := settings.Load()
-	if err != nil {
-		return nil, err
-	}
-	st.RememberRuns = &on
-	if err := settings.Save(st); err != nil {
+	if err := settings.Update(func(s *settings.Settings) error { s.RememberRuns = &on; return nil }); err != nil {
 		return nil, err
 	}
 	if !on {

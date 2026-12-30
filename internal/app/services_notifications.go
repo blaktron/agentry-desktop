@@ -412,12 +412,7 @@ func (n *NotificationsAPI) FinishedNotifications() bool { return finishedNotific
 // SetFinishedNotifications switches those notifications on or off, and
 // answers how they now stand.
 func (n *NotificationsAPI) SetFinishedNotifications(on bool) (bool, error) {
-	st, err := settings.Load()
-	if err != nil {
-		return finishedNotificationsOn(), err
-	}
-	st.FinishedNotificationsOff = !on
-	if err := settings.Save(st); err != nil {
+	if err := settings.Update(func(s *settings.Settings) error { s.FinishedNotificationsOff = !on; return nil }); err != nil {
 		return finishedNotificationsOn(), err
 	}
 	return on, nil

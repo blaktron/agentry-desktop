@@ -363,8 +363,10 @@ func (r *RunhostsAPI) Unpair(name string) error {
 	u := loadRunhostUpdates()
 	delete(u.Runhosts, name)
 	_ = u.save()
-	if s, _ := settings.Load(); s.RunWhere == settings.RunWhereRunhostPrefix+name {
-		return setRunWhere(settings.RunWhereHere)
-	}
-	return nil
+	return settings.Update(func(s *settings.Settings) error {
+		if s.RunWhere == settings.RunWhereRunhostPrefix+name {
+			s.RunWhere = settings.RunWhereHere
+		}
+		return nil
+	})
 }
