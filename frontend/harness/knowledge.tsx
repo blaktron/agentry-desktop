@@ -30,6 +30,8 @@
 //   #create-done          what the build made
 //   #create-stopped-brief a brief-only build that stopped at its turn budget:
 //                         continued with the same brief, never documents
+//   #create-nothing-new   documents added to a pack that held all of it
+//                         already: no page written, with the Creator's note
 //   #hosted-stopped-brief the same In Agentry: Continue starts from this
 //                         brief
 //   #card-building        a build shrunk to its corner card over the page,
@@ -127,6 +129,11 @@ const stoppedBrief = {
   name: "espresso", pages: 17, bytes: 96_400, documents: ["brief.md"], brief: true,
   stopped: "turn budget exceeded (60 tool calls)",
   key: `your account's key at ${HOST}, which Agentry holds`, inputTokens: 96_120, outputTokens: 22_410, costUsd: 0.0912,
+};
+// Documents a pack held already: the Creator wrote no page and said why.
+const nothingNew = {
+  ...result, skipped: [], dropped: [], documents: ["storage-guide.pdf"],
+  nothingNew: "Every claim in the storage guide is already on the Buckets and Retention pages, so no page needed rewriting.",
 };
 const buildLog = [
   "The Knowledge Creator runs on this computer against the model your runner policy names (anthropic claude-sonnet-5-5). It costs no credits, and nothing it reads or writes is scanned.",
@@ -314,7 +321,7 @@ createRoot(document.getElementById("root")!).render(
     {create && (
       <KnowledgeCreate
         registry={REG}
-        addTo={hash === "add-review" ? "handbook" : undefined}
+        addTo={hash === "add-review" || hash === "create-nothing-new" ? "handbook" : undefined}
         place={hash.endsWith("-cloud") ? "agentry" : undefined}
         onClose={() => {}}
         onPreview={() => {}}
@@ -329,7 +336,7 @@ createRoot(document.getElementById("root")!).render(
         onMinimize={() => {}}
         onRestore={() => {}}
         initialBuilding={hash === "create-building" || hash === "card-building"}
-        initialResult={hash === "create-done" || hash === "create-done-cloud" || hash === "card-done" ? (result as never) : hash === "create-stopped-brief" ? (stoppedBrief as never) : undefined}
+        initialResult={hash === "create-done" || hash === "create-done-cloud" || hash === "card-done" ? (result as never) : hash === "create-stopped-brief" ? (stoppedBrief as never) : hash === "create-nothing-new" ? (nothingNew as never) : undefined}
         initialAvailability={hostedState ? (availability as never) : undefined}
         initialWhere={hash === "hosted-review" || hash === "hosted-where" || hash === "hosted-review-brief" ? "agentry" : undefined}
         initialHosted={hash === "hosted-running" || hash === "card-hosted" ? (hostedRunning as never) : hash === "hosted-done" || hash === "hosted-done-brief" ? (hostedDone as never) : hash === "hosted-stopped-brief" ? (hostedStoppedBrief as never) : undefined}

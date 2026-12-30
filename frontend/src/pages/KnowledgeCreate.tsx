@@ -79,6 +79,7 @@ import { Button, ErrorBox, Field, Input, Modal, Notice, Recap, StepFoot, StepHea
 import type { Tone } from "../jobProgress";
 import { buildHoldLine, creatorUseLine } from "../usage";
 import { ProgressView } from "../progress";
+import { RevealText } from "../reveal";
 import { EMPTY_LOG, type RunLog, logLines, withLogLine } from "../runLog";
 import { type RunStop, RunWindow } from "./RunWindow";
 import { BuildProgress, fmtCap, largeDocumentsWarning, buildCreditsLine, buildTimeWarning, inAgentryNote, nameProblem, pagesOf, unscannedWarning } from "../knowledge";
@@ -404,7 +405,9 @@ export default function KnowledgeCreate({
       line = hosted.applied ? `${hosted.name}: ${pagesOf(hosted.pages)}` : hosted.outcomeLine || hosted.state;
       tone = hosted.outcome === "succeeded" ? "ok" : hosted.canContinue ? "warn" : "bad";
     } else if (result) {
-      line = `${addTo ? "Added to" : "Made"} ${result.name}: ${pagesOf(result.pages)}${result.stopped ? ", stopped before it finished" : ""}`;
+      line = result.nothingNew
+        ? `Nothing new for ${result.name}: ${pagesOf(result.pages)}`
+        : `${addTo ? "Added to" : "Made"} ${result.name}: ${pagesOf(result.pages)}${result.stopped ? ", stopped before it finished" : ""}`;
       tone = result.stopped ? "warn" : "ok";
     } else if (error) {
       line = addTo ? `Nothing was added to ${addTo}` : "No pack was made";
@@ -837,11 +840,17 @@ function BuildDone({ result, added, copyToCloud }: {
   return (
     <div>
       <h3 className={`run-outcome run-outcome-${result.stopped ? "warn" : "ok"}`}>
-        {added ? `Added ${readsLine(read, brief)} to ${result.name}` : `Made ${result.name}`}: {pagesOf(result.pages)}, {fmtBytes(result.bytes)}
+        {result.nothingNew ? `Nothing new for ${result.name}` : added ? `Added ${readsLine(read, brief)} to ${result.name}` : `Made ${result.name}`}: {pagesOf(result.pages)}, {fmtBytes(result.bytes)}
       </h3>
       <p>Kept on this computer, encrypted to {result.key}. It is not scanned.</p>
       {result.searched && <p className="muted small">The Creator could search the web, AI Review reading every result first with your AI Review key.</p>}
       {result.withoutWeb && <Notice tone="info">You asked for the web, and this build ran without it: {result.withoutWeb}.</Notice>}
+      {result.nothingNew && (
+        <Notice tone="info">
+          The Creator read {readsLine(read, brief)} and wrote no page: the pack held all of it already. Its note:{" "}
+          <RevealText text={result.nothingNew} />
+        </Notice>
+      )}
       {result.stopped && (
         <Notice tone="warn">
           The Creator run stopped before it finished ({result.stopped}). The pack holds what it wrote; Add documents with{" "}

@@ -57,6 +57,12 @@ export class BuildResult {
     "stopped"?: string;
 
     /**
+     * NothingNew is the Creator's own line of why it wrote no page: it read
+     * the documents, and the pack held what they say already.
+     */
+    "nothingNew"?: string;
+
+    /**
      * Key says what the pack's data key is wrapped to.
      */
     "key": string;
@@ -117,7 +123,7 @@ export class BuildResult {
         const $$createField4_0 = $$createType2;
         const $$createField6_0 = $$createType0;
         const $$createField7_0 = $$createType4;
-        const $$createField13_0 = $$createType0;
+        const $$createField14_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("documents" in $$parsedSource) {
             $$parsedSource["documents"] = $$createField3_0($$parsedSource["documents"]);
@@ -132,7 +138,7 @@ export class BuildResult {
             $$parsedSource["dropped"] = $$createField7_0($$parsedSource["dropped"]);
         }
         if ("rewrapped" in $$parsedSource) {
-            $$parsedSource["rewrapped"] = $$createField13_0($$parsedSource["rewrapped"]);
+            $$parsedSource["rewrapped"] = $$createField14_0($$parsedSource["rewrapped"]);
         }
         return new BuildResult($$parsedSource as Partial<BuildResult>);
     }

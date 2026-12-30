@@ -152,6 +152,28 @@ func TestAddResealsUnderTheSameKey(t *testing.T) {
 	noPlaintextLeft(t, e)
 }
 
+// Documents a pack held already: the build made nothing new, and its result
+// carries the Creator's own line of why.
+func TestAnAddWithNothingNewSaysWhy(t *testing.T) {
+	const why = "Every claim is on the Buckets page already."
+	reg := knowledgetest.NewRegistry(t)
+	e := testEnv(t, reg, reg.Token("ana"), newKeys())
+	t.Setenv(policy.HomeEnv, homeOf(t, e))
+	keep(t, e, reg.URL, "handbook")
+	var seen build.Options
+	creator := fakeCreator(t, &seen, nil)
+	res, err := e.Add(context.Background(), BuildRequest{Registry: reg.URL, Name: "handbook", Documents: documents(t), Build: func(ctx context.Context, d dockerx.Client, o build.Options) (*build.Result, error) {
+		r, err := creator(ctx, d, o)
+		if err == nil {
+			r.NothingNew = why
+		}
+		return r, err
+	}})
+	if err != nil || res.NothingNew != why || res.Stopped != "" {
+		t.Fatalf("%+v, %v", res, err)
+	}
+}
+
 // A build on this computer is given at least 60 minutes, whatever the runner
 // policy's run budget (15 minutes by default); a policy that allows more keeps
 // its own, and the turns and cost stay the policy's. The floor is the CLI's,

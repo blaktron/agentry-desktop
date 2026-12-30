@@ -130,6 +130,9 @@ type BuildResult struct {
 	// finished and the pack holds what it wrote: Add documents with the
 	// same documents, brief or both continues it.
 	Stopped string `json:"stopped,omitempty"`
+	// NothingNew is the Creator's own line of why it wrote no page: it read
+	// the documents, and the pack held what they say already.
+	NothingNew string `json:"nothingNew,omitempty"`
 	// Key says what the pack's data key is wrapped to.
 	Key string `json:"key"`
 	// AgentryStale says Agentry keeps the copy from before this build.
@@ -480,7 +483,7 @@ func buildResult(res *built, en store.Entry, brief bool) *BuildResult {
 	out := &BuildResult{
 		Name: en.Name(), Pages: en.Manifest.Pages, Bytes: en.Manifest.Bytes,
 		Documents: append([]string{}, res.Documents...), Brief: brief, Skipped: res.Skipped, Key: KeyHolder(en),
-		WithoutWeb: res.withoutWeb, Searched: res.searched,
+		WithoutWeb: res.withoutWeb, Searched: res.searched, NothingNew: res.NothingNew,
 	}
 	for _, f := range res.Sources {
 		out.Fetched = append(out.Fetched, FetchedSource{
