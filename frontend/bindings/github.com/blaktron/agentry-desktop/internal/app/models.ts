@@ -3073,8 +3073,21 @@ export class HostedCapsView {
  */
 export class HostedDraftStartView {
     "draft"?: HostedDraftView | null;
+
+    /**
+     * Refusal is the problem's slug (credits-exhausted, run-active,
+     * secrets-declared, mode-not-declared…); Detail the sentence.
+     */
     "refusal"?: string;
     "detail"?: string;
+
+    /**
+     * Balance, Hold and ResetsAt come from a credits-exhausted refusal. Where
+     * the subscription is managed is deliberately not here: the panel asks
+     * SettingsAPI.OpenUpgrade at the moment a person clicks, so the
+     * registry's answer is checked against its own origin before anything
+     * opens.
+     */
     "balance"?: number;
     "hold"?: number;
     "resetsAt"?: string;
@@ -3994,8 +4007,8 @@ export class HostedStartView {
     "detail"?: string;
 
     /**
-     * Balance and ResetsAt come from a credits-exhausted refusal. Where the
-     * subscription is managed is deliberately not here: the panel asks
+     * Balance, Hold and ResetsAt come from a credits-exhausted refusal. Where
+     * the subscription is managed is deliberately not here: the panel asks
      * SettingsAPI.OpenUpgrade at the moment a person clicks, so the
      * registry's answer is checked against its own origin before anything
      * opens.
@@ -4824,8 +4837,21 @@ export class KnowledgeHostedBuildView {
  */
 export class KnowledgeHostedStartView {
     "build"?: KnowledgeHostedBuildView | null;
+
+    /**
+     * Refusal is the problem's slug (credits-exhausted, run-active,
+     * secrets-declared, mode-not-declared…); Detail the sentence.
+     */
     "refusal"?: string;
     "detail"?: string;
+
+    /**
+     * Balance, Hold and ResetsAt come from a credits-exhausted refusal. Where
+     * the subscription is managed is deliberately not here: the panel asks
+     * SettingsAPI.OpenUpgrade at the moment a person clicks, so the
+     * registry's answer is checked against its own origin before anything
+     * opens.
+     */
     "balance"?: number;
     "hold"?: number;
     "resetsAt"?: string;

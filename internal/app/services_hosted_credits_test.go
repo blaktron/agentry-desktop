@@ -200,7 +200,7 @@ func TestHostedOutcomeLinesNameNoTokens(t *testing.T) {
 	for _, o := range outcomes {
 		r := &hostedrun.Run{Status: hostedrun.StatusFinished, Outcome: o}
 		for what, line := range map[string]string{
-			"run": hostedrun.Read(r).Line, "build": buildOutcomeLine(r), "draft": draftOutcomeLine(r),
+			"run": hostedrun.Read(r).Line, "build": hostedrun.BuildLine(r), "draft": hostedrun.DraftLine(r),
 		} {
 			if tok.MatchString(line) {
 				t.Fatalf("a %s's %s outcome names tokens: %q", what, o, line)
@@ -208,10 +208,10 @@ func TestHostedOutcomeLinesNameNoTokens(t *testing.T) {
 		}
 	}
 	r := &hostedrun.Run{Status: hostedrun.StatusFinished, Outcome: hostedrun.OutcomeBudget}
-	if got := draftOutcomeLine(r); got != "Stopped at its turn or cost limit. No draft came of it." {
+	if got := hostedrun.DraftLine(r); got != "Stopped at its turn or cost limit. No draft came of it." {
 		t.Fatalf("a draft's budget reads %q", got)
 	}
-	if got := buildOutcomeLine(r); got != "Stopped at its turn or cost limit." {
+	if got := hostedrun.BuildLine(r); got != "Stopped at its turn or cost limit." {
 		t.Fatalf("a build's budget reads %q", got)
 	}
 	if s := hostedrun.DraftHoldSentence(40, hostedrun.DraftTerms{MaxSearches: 10, CreditsPerSearch: 1, AIReviewCredits: 1}); tok.MatchString(s) {

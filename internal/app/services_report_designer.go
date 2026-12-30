@@ -785,11 +785,7 @@ func documentWords(kind string) string {
 }
 
 func designerRefusal(r *hostedrun.Refusal) *DesignerHostedStartView {
-	out := &DesignerHostedStartView{Refusal: r.Slug, Detail: r.Detail}
-	if out.Detail == "" {
-		out.Detail = r.Sentence()
-	}
-	return out
+	return &DesignerHostedStartView{Refusal: r.Slug, Detail: r.DetailOnly()}
 }
 
 // followHosted watches the run in the background and reports every status

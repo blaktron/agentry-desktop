@@ -240,12 +240,8 @@ type KnowledgeHostedBuildView struct {
 // KnowledgeHostedStartView is what starting, continuing or reattaching
 // returns: the build, or the registry's refusal as a slug and a sentence.
 type KnowledgeHostedStartView struct {
-	Build    *KnowledgeHostedBuildView `json:"build,omitempty"`
-	Refusal  string                    `json:"refusal,omitempty"`
-	Detail   string                    `json:"detail,omitempty"`
-	Balance  int64                     `json:"balance,omitempty"`
-	Hold     int64                     `json:"hold,omitempty"`
-	ResetsAt string                    `json:"resetsAt,omitempty"`
+	Build *KnowledgeHostedBuildView `json:"build,omitempty"`
+	HostedRefusalView
 }
 
 // HostedAvailability answers the panel's question for reg: may a pack be
@@ -391,7 +387,7 @@ func (k *KnowledgeAPI) StartHostedBuild(reg, name, addTo string, documents []str
 		ids, err := client.UploadInputs(ctx, files)
 		if err != nil {
 			if refusal := hostedrun.RefusalOf(err); refusal != nil {
-				return hostedRefusal(refusal), nil
+				return buildRefusal(refusal), nil
 			}
 			return nil, err
 		}
@@ -427,7 +423,7 @@ func (k *KnowledgeAPI) ContinueHostedBuild(reg, id string) (*KnowledgeHostedStar
 	prev, err := client.Get(ctx, id)
 	if err != nil {
 		if refusal := hostedrun.RefusalOf(err); refusal != nil {
-			return hostedRefusal(refusal), nil
+			return buildRefusal(refusal), nil
 		}
 		return nil, err
 	}
@@ -574,7 +570,7 @@ func (k *KnowledgeAPI) createHosted(ctx context.Context, reg, token, name string
 	created, err := hostedrun.New(reg, token).Create(ctx, req)
 	if err != nil {
 		if refusal := hostedrun.RefusalOf(err); refusal != nil {
-			return hostedRefusal(refusal), nil
+			return buildRefusal(refusal), nil
 		}
 		return nil, err
 	}
@@ -691,16 +687,9 @@ func isStoreRefusal(err error) bool {
 
 func (k *KnowledgeAPI) hostedCurrent() *hostedFollow { return k.hosted.current() }
 
-// hostedRefusal is the registry's refusal as the panel renders it.
-func hostedRefusal(r *hostedrun.Refusal) *KnowledgeHostedStartView {
-	v := &KnowledgeHostedStartView{Refusal: r.Slug, Detail: r.Detail}
-	if v.Detail == "" {
-		v.Detail = r.Sentence()
-	}
-	if r.Known {
-		v.Balance, v.Hold, v.ResetsAt = r.Balance, r.Hold, r.ResetsAt
-	}
-	return v
+// buildRefusal is the registry's refusal as the panel renders it.
+func buildRefusal(r *hostedrun.Refusal) *KnowledgeHostedStartView {
+	return &KnowledgeHostedStartView{HostedRefusalView: hostedRefusal(r, r.DetailOnly())}
 }
 
 // runWord is the word "run" alone, never inside "running".
@@ -722,7 +711,7 @@ func hostedBuildView(r *hostedrun.Run, final bool) *KnowledgeHostedBuildView {
 	for _, in := range r.Inputs {
 		v.Documents = append(v.Documents, HostedArtefactView{Name: in.Name, Bytes: in.Bytes})
 	}
-	if line := buildOutcomeLine(r); line != "" {
+	if line := hostedrun.BuildLine(r); line != "" {
 		v.OutcomeLine = line
 	}
 	if b := r.Build; b != nil {
@@ -783,29 +772,4 @@ func regHost(reg string) string {
 		h = h[:i]
 	}
 	return h
-}
-
-// buildOutcomeLine is how a build ended, in a build's words: a run's lines
-// speak of an agent and its outputs, and a build has neither.
-func buildOutcomeLine(r *hostedrun.Run) string {
-	if r.Status == hostedrun.StatusCancelled {
-		return "Cancelled before the build finished."
-	}
-	switch r.Outcome {
-	case "succeeded":
-		return "The Knowledge Creator finished its pages."
-	case "failed":
-		return "The Knowledge Creator ran and did not finish its pages."
-	case "refused":
-		return "Refused before it ran; the hold was refunded."
-	case "timeout":
-		return "Stopped at its time limit."
-	case "budget":
-		return "Stopped at its turn or cost limit."
-	case "interrupted":
-		return "Interrupted before it finished, by your cancel or at its limit on model use."
-	case "error":
-		return "The platform could not run it; the hold was refunded."
-	}
-	return ""
 }

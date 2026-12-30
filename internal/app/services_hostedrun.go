@@ -266,23 +266,35 @@ type HostedPackView struct {
 	Digest string `json:"digest,omitempty"`
 }
 
-// HostedStartView is what starting (or reattaching to) a hosted run
-// returns. A registry that refuses the create answers as the Build page's
-// publish does: a refusal slug and the sentence to show, not an error.
-type HostedStartView struct {
-	Run *HostedRunView `json:"run,omitempty"`
+// HostedRefusalView is the registry's refusal to start something In Agentry,
+// as every start view of a run, a knowledge build and a draft carries it.
+type HostedRefusalView struct {
 	// Refusal is the problem's slug (credits-exhausted, run-active,
 	// secrets-declared, mode-not-declared…); Detail the sentence.
 	Refusal string `json:"refusal,omitempty"`
 	Detail  string `json:"detail,omitempty"`
-	// Balance and ResetsAt come from a credits-exhausted refusal. Where the
-	// subscription is managed is deliberately not here: the panel asks
+	// Balance, Hold and ResetsAt come from a credits-exhausted refusal. Where
+	// the subscription is managed is deliberately not here: the panel asks
 	// SettingsAPI.OpenUpgrade at the moment a person clicks, so the
 	// registry's answer is checked against its own origin before anything
 	// opens.
 	Balance  int64  `json:"balance,omitempty"`
 	Hold     int64  `json:"hold,omitempty"`
 	ResetsAt string `json:"resetsAt,omitempty"`
+}
+
+// hostedRefusal is r as a start view carries it, with the sentence that
+// view shows.
+func hostedRefusal(r *hostedrun.Refusal, detail string) HostedRefusalView {
+	return HostedRefusalView{Refusal: r.Slug, Detail: detail, Balance: r.Balance, Hold: r.Hold, ResetsAt: r.ResetsAt}
+}
+
+// HostedStartView is what starting (or reattaching to) a hosted run
+// returns. A registry that refuses the create answers as the Build page's
+// publish does: a refusal slug and the sentence to show, not an error.
+type HostedStartView struct {
+	Run *HostedRunView `json:"run,omitempty"`
+	HostedRefusalView
 	// Missing are the declared secrets a secret-missing refusal names: the
 	// ones the panel asks for; for connection-missing, the servers still to
 	// connect In Agentry.
@@ -894,16 +906,10 @@ func (r *RunAPI) ctx() context.Context {
 // refusalView renders a refusal the way the Build page renders the
 // allowance's: a slug, a sentence, and — for credits — the way onward.
 func (r *RunAPI) refusalView(refusal *hostedrun.Refusal) *HostedStartView {
-	v := &HostedStartView{
-		Refusal: refusal.Slug, Detail: refusal.Sentence(),
-		Balance: refusal.Balance, Hold: refusal.Hold, ResetsAt: refusal.ResetsAt,
-		Missing: refusal.Missing, Optional: refusal.Optional, Question: refusal.Question,
+	return &HostedStartView{
+		HostedRefusalView: hostedRefusal(refusal, refusal.Sentence()),
+		Missing:           refusal.Missing, Optional: refusal.Optional, Question: refusal.Question,
 	}
-	// No destination here: the panel asks SettingsAPI.OpenUpgrade for it at
-	// the moment a person clicks, so the registry's answer is checked
-	// against its own origin before anything opens. Carrying the URL in the
-	// view would put an unchecked one in the front end for nobody to use.
-	return v
 }
 
 // hostedOutDir is the folder a hosted run's artefacts land in: the one the

@@ -665,12 +665,11 @@ type Refusal struct {
 	Title  string
 	Detail string
 	// Balance, Hold, ResetsAt and Tier are set by a 402
-	// credits-exhausted; Known says the problem carried them.
+	// credits-exhausted.
 	Balance  int64
 	Hold     int64
 	ResetsAt string
 	Tier     string
-	Known    bool
 	// Missing are the declared secrets a 409 secret-missing names: the ones the
 	// start asks for; for a 409 connection-missing, the servers still to connect;
 	// for a schedule's 409 secret-not-kept, its `names`: the secrets set for one
@@ -696,6 +695,15 @@ func (r *Refusal) Sentence() string {
 	default:
 		return fmt.Sprintf("the registry answered %d", r.Status)
 	}
+}
+
+// DetailOnly is the problem's detail without its title, for a page whose own
+// words already say what was refused; Sentence where it carries none.
+func (r *Refusal) DetailOnly() string {
+	if r.Detail != "" {
+		return r.Detail
+	}
+	return r.Sentence()
 }
 
 func (r *Refusal) Error() string {
@@ -735,7 +743,7 @@ func refusalFrom(op string, status int, body []byte) *Refusal {
 		r.Missing = p.Names
 	}
 	if p.Balance != nil {
-		r.Balance, r.Known = *p.Balance, true
+		r.Balance = *p.Balance
 	}
 	if p.Hold != nil {
 		r.Hold = *p.Hold

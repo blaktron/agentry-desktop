@@ -115,12 +115,8 @@ type HostedDraftView struct {
 // HostedDraftStartView is what starting or reattaching returns: the draft,
 // or the registry's refusal as a slug and a sentence.
 type HostedDraftStartView struct {
-	Draft    *HostedDraftView `json:"draft,omitempty"`
-	Refusal  string           `json:"refusal,omitempty"`
-	Detail   string           `json:"detail,omitempty"`
-	Balance  int64            `json:"balance,omitempty"`
-	Hold     int64            `json:"hold,omitempty"`
-	ResetsAt string           `json:"resetsAt,omitempty"`
+	Draft *HostedDraftView `json:"draft,omitempty"`
+	HostedRefusalView
 }
 
 // DescribeInAgentryStatus answers the page's question for reg: may a
@@ -237,7 +233,7 @@ func (b *BuildAPI) DescribeInAgentry(reg, description string, hints, packs, ship
 	created, err := client.Create(ctx, hostedrun.CreateRequest{Kind: hostedrun.KindDraft, Description: description, Hints: hints, Knowledge: ids, Ship: shipIDs, Namespace: ns})
 	if err != nil {
 		if refusal := hostedrun.RefusalOf(err); refusal != nil {
-			return hostedDraftRefusal(refusal), nil
+			return draftRefusal(refusal), nil
 		}
 		return nil, err
 	}
@@ -431,16 +427,9 @@ func (b *BuildAPI) releaseHosted() { b.hosted.release() }
 
 func (b *BuildAPI) hostedCurrent() *hostedFollow { return b.hosted.current() }
 
-// hostedDraftRefusal is the registry's refusal as the page renders it.
-func hostedDraftRefusal(r *hostedrun.Refusal) *HostedDraftStartView {
-	v := &HostedDraftStartView{Refusal: r.Slug, Detail: r.Detail}
-	if v.Detail == "" {
-		v.Detail = r.Sentence()
-	}
-	if r.Known {
-		v.Balance, v.Hold, v.ResetsAt = r.Balance, r.Hold, r.ResetsAt
-	}
-	return v
+// draftRefusal is the registry's refusal as the page renders it.
+func draftRefusal(r *hostedrun.Refusal) *HostedDraftStartView {
+	return &HostedDraftStartView{HostedRefusalView: hostedRefusal(r, r.DetailOnly())}
 }
 
 // hostedDraftView turns the registry's record into the page's words. The
@@ -463,34 +452,10 @@ func hostedDraftView(r *hostedrun.Run, final bool) *HostedDraftView {
 		}
 	}
 	if r.Terminal() {
-		v.OutcomeLine = draftOutcomeLine(r)
+		v.OutcomeLine = hostedrun.DraftLine(r)
 		v.StatusLine = v.OutcomeLine
 	}
 	return v
-}
-
-// draftOutcomeLine is how a draft ended, in a draft's words.
-func draftOutcomeLine(r *hostedrun.Run) string {
-	if r.Status == hostedrun.StatusCancelled {
-		return "Cancelled before the draft started. No draft came of it."
-	}
-	switch r.Outcome {
-	case hostedrun.OutcomeSucceeded:
-		return "The Drafter finished the draft."
-	case hostedrun.OutcomeFailed:
-		return "The Drafter ran and did not finish a draft. No draft came of it."
-	case hostedrun.OutcomeRefused:
-		return "Refused before the Drafter started: AI Review reads the description first and holds back one it flags. The hold was refunded. No draft came of it."
-	case hostedrun.OutcomeTimeout:
-		return "Stopped at its time limit. No draft came of it."
-	case hostedrun.OutcomeBudget:
-		return "Stopped at its turn or cost limit. No draft came of it."
-	case hostedrun.OutcomeInterrupted:
-		return "Interrupted while it ran, by your cancel or at its limit on model use; what it used was settled. No draft came of it."
-	case hostedrun.OutcomeError:
-		return "The platform could not run it; the hold was refunded. No draft came of it."
-	}
-	return "Done."
 }
 
 // draftCreditsLine is the site's sentence about a draft's ledger the hold
