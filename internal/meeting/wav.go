@@ -2,6 +2,7 @@ package meeting
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -103,7 +104,8 @@ func (t *wavTrack) measure(s []int16) {
 	}
 }
 
-// End finishes the file: the header gets the data's length.
+// End finishes the file: the header gets the length of the data in it,
+// which after a failed write is less than what was heard.
 func (t *wavTrack) End() {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -114,8 +116,8 @@ func (t *wavTrack) End() {
 	if t.err == nil {
 		t.err = t.w.Flush()
 	}
-	if t.err == nil {
-		_, t.err = t.f.WriteAt(wavHeader(t.samples), 0)
+	if err := writeHeader(t.f); t.err == nil {
+		t.err = err
 	}
 	if err := t.f.Close(); t.err == nil {
 		t.err = err
@@ -262,13 +264,18 @@ func readPCM16(path string) ([]int16, error) {
 }
 
 // repairWAV writes the header of a WAV whose recording was cut short, from
-// the file's length.
+// the file's length. A header that is right already is left alone, so a
+// whole recording can be read where nothing can be written.
 func repairWAV(path string) error {
 	f, err := os.OpenFile(path, os.O_RDWR, 0) //nolint:gosec // a track in a meeting folder of ours
 	if err != nil {
 		return err
 	}
-	defer func() { _ = f.Close() }()
+	return errors.Join(writeHeader(f), f.Close())
+}
+
+// writeHeader gives f the header for the data it holds, if it has another.
+func writeHeader(f *os.File) error {
 	st, err := f.Stat()
 	if err != nil {
 		return err
@@ -276,8 +283,14 @@ func repairWAV(path string) error {
 	if st.Size() < wavHeaderSize {
 		return errors.New("too short to be a recording")
 	}
-	samples := (st.Size() - wavHeaderSize) / 2
-	_, err = f.WriteAt(wavHeader(samples), 0)
+	want, have := wavHeader((st.Size()-wavHeaderSize)/2), make([]byte, wavHeaderSize)
+	if _, err := f.ReadAt(have, 0); err != nil {
+		return err
+	}
+	if bytes.Equal(have, want) {
+		return nil
+	}
+	_, err = f.WriteAt(want, 0)
 	return err
 }
 

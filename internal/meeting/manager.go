@@ -6,10 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 )
@@ -92,6 +94,7 @@ const (
 	tagOffer     = "meeting-offer"
 	tagQuiet     = "meeting-quiet"
 	tagMic       = "meeting-mic"
+	tagUnwritten = "meeting-unwritten"
 )
 
 // How says how a recording started.
@@ -308,6 +311,7 @@ func (m *Manager) Start(ctx context.Context) {
 	for _, mt := range ms {
 		switch mt.State {
 		case StateRecording:
+			st.FreeReserve(mt.ID)
 			for _, t := range mt.Tracks {
 				_ = repairWAV(st.TrackPath(mt, t))
 			}
@@ -675,6 +679,11 @@ func (m *Manager) startRecording(ctx context.Context, call Call, how How, w *Win
 		m.mu.Unlock()
 		return nil, err
 	}
+	if err := st.Reserve(mt.ID); err != nil {
+		_ = st.Delete(mt.ID)
+		m.mu.Unlock()
+		return nil, fmt.Errorf("a recording cannot be written to this computer's disk: %s", bareCause(err))
+	}
 	if call.Room {
 		mt.Title = "Meeting in the room " + started.Format("2006-01-02 15:04")
 	}
@@ -765,8 +774,9 @@ func (m *Manager) abandon(r *recording) {
 // follow watches a recording until it ends: a capture whose far side
 // widens to the whole device is said in its meeting and a notification, a
 // warning the capture raises is said once in a notification and shown with
-// the recording, and a capture that ends by itself, or reaches the longest
-// a recording runs, is finished and transcribed.
+// the recording, and a capture that ends by itself, reaches the longest a
+// recording runs, or can no longer be written to the disk, is finished and
+// transcribed.
 func (m *Manager) follow(ctx context.Context, r *recording, capture Capture) {
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
@@ -781,6 +791,11 @@ func (m *Manager) follow(ctx context.Context, r *recording, capture Capture) {
 			m.mu.Lock()
 			if m.rec != r || r.stopping {
 				m.mu.Unlock()
+				return
+			}
+			if unwritten(r.tracks) != nil {
+				m.mu.Unlock()
+				_ = m.finish(r, true)
 				return
 			}
 			widened := capture.FarSide() == FarSideWholeDevice && r.m.FarSide != FarSideWholeDevice
@@ -1040,9 +1055,41 @@ func (m *Manager) Stop() error {
 	return m.finish(r, true)
 }
 
+// unwritten is the first error of a track that could not be written, nil
+// while all of them are.
+func unwritten(tracks []*wavTrack) error {
+	for _, t := range tracks {
+		if err := t.Err(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// bareCause is a file error without the operation and the path, which mean
+// nothing to the person.
+func bareCause(err error) string {
+	var pe *fs.PathError
+	if errors.As(err, &pe) {
+		err = pe.Err
+	}
+	return strings.TrimSuffix(err.Error(), ".")
+}
+
+// unwrittenNotice says a recording ended because it could not be written.
+// It stays on screen: the person is in a meeting they believe is recorded.
+func unwrittenNotice(err error) Notice {
+	return Notice{
+		Tag: tagUnwritten, Resident: true, Title: "The meeting is no longer being recorded",
+		Body: "Agentry could not write the recording to this computer's disk: " + bareCause(err) +
+			". What was recorded until then is kept and will be transcribed. If the disk is full, free some space and record again.",
+	}
+}
+
 // finish ends a recording: the capture stopped, its tracks closed, and the
 // meeting left pending; transcribe queues it now, otherwise the next
-// launch does.
+// launch does. A track that could not be written to its end is said in a
+// notification, whatever ended the recording.
 func (m *Manager) finish(r *recording, transcribe bool) error {
 	m.mu.Lock()
 	if m.rec != r || r.stopping {
@@ -1052,7 +1099,9 @@ func (m *Manager) finish(r *recording, transcribe bool) error {
 	r.stopping = true
 	m.mu.Unlock()
 
-	var err error
+	// Before the tracks end: on a full disk it is the only room they have.
+	m.store().FreeReserve(r.m.ID)
+	var err, cut error
 	if r.capture != nil {
 		err = r.capture.Stop()
 	}
@@ -1066,6 +1115,9 @@ func (m *Manager) finish(r *recording, transcribe bool) error {
 			m.withdraw(tagQuiet)
 		}
 		m.noticeMu.Unlock()
+		if cut != nil {
+			_ = m.notify(unwrittenNotice(cut))
+		}
 		m.indicate()
 		// A call that waited while this one recorded has its turn.
 		m.consider()
@@ -1083,8 +1135,14 @@ func (m *Manager) finish(r *recording, transcribe bool) error {
 		t.End()
 		r.m.Tracks[i].Silent = t.Silent()
 	}
+	cut = unwritten(r.tracks)
+	if cut != nil {
+		log.Printf("meeting notes: recording %s: %v", r.m.ID, cut)
+	}
 	r.m.State = StatePending
-	_ = m.store().Save(r.m)
+	if serr := m.store().Save(r.m); serr != nil {
+		log.Printf("meeting notes: the record of %s could not be written, so the next start takes it up: %v", r.m.ID, serr)
+	}
 	m.rec = nil
 	if transcribe {
 		m.enqueue(r.m.ID)
@@ -1296,6 +1354,10 @@ func (m *Manager) transcribeTracks(ctx context.Context, mt *Meeting) (string, er
 		silent = map[Label]bool{Room: true}
 	}
 	for _, t := range mt.Tracks {
+		// A recording the disk had no room for may not have its header yet.
+		if err := repairWAV(st.TrackPath(mt, t)); err != nil {
+			log.Printf("meeting notes: the header of %s of %s: %v", t.File, mt.ID, err)
+		}
 		quiet := t.Silent
 		if !quiet {
 			// A track repaired after a crash was never measured.

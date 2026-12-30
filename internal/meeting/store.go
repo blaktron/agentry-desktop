@@ -1,6 +1,7 @@
 package meeting
 
 import (
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -131,6 +132,32 @@ func (s Store) Create(m *Meeting) error {
 	}
 	return s.Save(m)
 }
+
+// reserveFile holds room in a recording's folder that is given back when
+// the recording ends. Without it, a disk that fills during a meeting would
+// have no room left for what finishes one: the tracks' last samples and
+// headers, the meeting's record and its transcript.
+const reserveFile = ".reserve"
+
+// reserveSize is that room: the unwritten end of every track, and a long
+// transcript.
+const reserveSize = 4 << 20
+
+// Reserve takes a new recording's reserve. The file is filled with bytes
+// that do not compress, so a disk that compresses gives the room up too.
+func (s Store) Reserve(id string) error {
+	b := make([]byte, reserveSize)
+	if _, err := rand.Read(b); err != nil {
+		return err
+	}
+	return writeReserve(filepath.Join(s.folder(id), reserveFile), b, 0o600)
+}
+
+// writeReserve is os.WriteFile; a test fails it as a full disk does.
+var writeReserve = os.WriteFile
+
+// FreeReserve gives a recording's reserve back.
+func (s Store) FreeReserve(id string) { _ = os.Remove(filepath.Join(s.folder(id), reserveFile)) }
 
 // Save writes the meeting's record, replacing it whole.
 func (s Store) Save(m *Meeting) error {
