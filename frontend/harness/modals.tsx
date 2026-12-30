@@ -285,8 +285,8 @@ const hostShape = view.startsWith("runpanel-host-") || view === "install-target-
 const hostAnswered = hostShape && view !== "runpanel-host-details" && view !== "runpanel-host-where";
 const hostSaved = view === "runpanel-host-saved" || view === "runpanel-host-review";
 // A browser: a release whose url question is its
-// browser's site. #runpanel-site-where is Before you start, In Agentry not
-// offered; #runpanel-site-details is Details with an address that is no
+// browser's site. #runpanel-site-where is Before you start;
+// #runpanel-site-details is Details with an address that is no
 // site; #runpanel-site-review is Review and start with one.
 const siteShape = view.startsWith("runpanel-site-");
 const siteAnswer = view === "runpanel-site-details" ? "staging.example.com" : view === "runpanel-site-review" ? "https://staging.example.com" : "";
@@ -761,6 +761,7 @@ g.go = { app: {
       // Every declared secret, an optional one marked.
       declaredSecrets: ["PAGERDUTY_TOKEN", "STATUSPAGE_TOKEN"], optionalSecrets: ["STATUSPAGE_TOKEN"],
       needsCapabilityConfirm: true, prevVersion: "", diff: null, requiresWidenedConfirm: false,
+      confirms: view === "install-target-host" ? ["a target host"] : view === "install-browser" ? ["a web browser"] : ["network egress"],
       vulnerabilities: [], vulnerabilityLine: "have no known high or critical advisories", vulnerabilityRefusal: "",
       target: "agents-md", paths: { dest: "/home/chris/agents/incident-summarizer", managed: true, managedRoot: "/home/chris/agents", agentsMd: "/home/chris/agents/AGENTS.md" },
       mcpServers: view === "install-mcp-env" ? mcpEnvServers : [],

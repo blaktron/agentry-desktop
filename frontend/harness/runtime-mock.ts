@@ -25,7 +25,10 @@ export const Call = {
     const pkg = path.split("/").pop() as string;
     const fn = w.go?.[pkg]?.[type]?.[method];
     if (typeof fn !== "function") return Promise.reject(new Error(`the harness has no mock for ${name}`));
-    return Promise.resolve().then(() => fn(...args));
+    // Go's answer arrives as JSON, new each time. The bindings convert the
+    // answer in place, so a mock's own object handed out twice would come
+    // back the second time already converted, which they cannot read.
+    return Promise.resolve().then(() => fn(...args)).then((v) => (v === undefined ? v : JSON.parse(JSON.stringify(v))));
   },
 };
 
