@@ -230,6 +230,8 @@ type boundServer struct {
 	mu      sync.Mutex
 	sess    Session
 	tools   []desktoplink.Tool
+	// restarting is held while an ended server is started again.
+	restarting sync.Mutex
 	// lazy is a persistent agent's server: started at its first call, and
 	// the application's presence read at each call rather than at bind.
 	lazy bool
@@ -834,33 +836,64 @@ func fitAnswer(a desktoplink.Answer) desktoplink.Answer {
 	return desktoplink.TextAnswer(fmt.Sprintf("the installed server's answer was %d bytes, more than the desktop link carries in one answer; ask for less at a time", len(b)), true)
 }
 
-// call calls one tool on the server, starting it again once if it ended.
+// errServerEnded is a call on a server the binding has ended.
+var errServerEnded = errors.New("the server was ended")
+
+// call sends one tool call to the server, once. A server that had ended
+// before the call reached it is started again and gets the call; after one
+// that ended with the call in hand, the agent is told that the call may
+// have run, and what to do about it is the agent's and the person's.
 func (bs *boundServer) call(ctx context.Context, s *Service, tool string, args json.RawMessage) (desktoplink.Answer, error) {
-	bs.mu.Lock()
-	sess := bs.sess
-	bs.mu.Unlock()
+	sess := bs.session()
 	if sess == nil {
-		return desktoplink.Answer{}, errors.New("the server was ended")
+		return desktoplink.Answer{}, errServerEnded
 	}
 	a, err := sess.Call(ctx, tool, args)
-	if err == nil || ctx.Err() != nil || !strings.Contains(err.Error(), "ended") {
-		return a, err
+	if errors.Is(err, errNotSent) && ctx.Err() == nil {
+		fresh, rerr := bs.restart(ctx, s, sess)
+		if rerr != nil {
+			return desktoplink.Answer{}, fmt.Errorf("%w, and it did not start again: %w", err, rerr)
+		}
+		a, err = fresh.Call(ctx, tool, args)
 	}
-	fresh, _, oerr := s.open(ctx, bs.entry)
-	if oerr != nil {
-		return desktoplink.Answer{}, fmt.Errorf("%v, and it did not start again: %w", err, oerr)
+	if errors.Is(err, errNoAnswer) && ctx.Err() == nil {
+		return desktoplink.Answer{}, fmt.Errorf("%w. The call may have run: check what it did before making it again", err)
+	}
+	return a, err
+}
+
+// session is the server's session, nil once the binding ended it.
+func (bs *boundServer) session() Session {
+	bs.mu.Lock()
+	defer bs.mu.Unlock()
+	return bs.sess
+}
+
+// restart starts the server again in place of ended, or answers with the
+// session another call has already put there, whose calls in flight a
+// second restart would end.
+func (bs *boundServer) restart(ctx context.Context, s *Service, ended Session) (Session, error) {
+	bs.restarting.Lock()
+	defer bs.restarting.Unlock()
+	if now := bs.session(); now == nil {
+		return nil, errServerEnded
+	} else if now != ended {
+		return now, nil
+	}
+	fresh, _, err := s.open(ctx, bs.entry)
+	if err != nil {
+		return nil, err
 	}
 	bs.mu.Lock()
-	if bs.sess == nil {
+	if bs.sess != ended {
 		bs.mu.Unlock()
 		_ = fresh.Close()
-		return desktoplink.Answer{}, errors.New("the server was ended")
+		return nil, errServerEnded
 	}
-	old := bs.sess
 	bs.sess = fresh
 	bs.mu.Unlock()
-	_ = old.Close()
-	return fresh.Call(ctx, tool, args)
+	_ = ended.Close()
+	return fresh, nil
 }
 
 // Unbind ends a run's binding and its servers.
