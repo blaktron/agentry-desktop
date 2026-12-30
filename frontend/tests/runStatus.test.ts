@@ -2,7 +2,7 @@
 // harness reported, in order, none for one it did not, and a screen reader
 // told it no more often than the interval, over a recorded run's events.
 import { window } from "./dom.ts";
-import { afterEach, test } from "node:test";
+import { afterEach, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { ANNOUNCE_EVERY_MS, announceAfter, statusLine, tokensShort, type RunStatus } from "../src/runStatus.ts";
 
@@ -48,20 +48,21 @@ test("a line that changed is announced at once the first time, then no sooner th
 let root: ReturnType<typeof createRoot> | null = null;
 let el: HTMLElement | null = null;
 afterEach(async () => {
+  mock.timers.reset();
   if (root) await React.act(async () => root?.unmount());
   el?.remove();
   root = null;
   el = null;
 });
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
 test("the visible line follows every report; the live region says the first at once and later ones once per interval", async () => {
+  // The clock moves only when the test moves it, however long a render takes.
+  mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1_000_000 });
   el = window.document.createElement("div");
   window.document.body.appendChild(el);
   root = createRoot(el);
-  const every = 120;
-  const show = (s: RunStatus) => React.act(async () => root?.render(React.createElement(RunStatusLine, { status: s, every })));
+  const show = (s: RunStatus) => React.act(async () => root?.render(React.createElement(RunStatusLine, { status: s })));
+  const pass = (ms: number) => React.act(async () => mock.timers.tick(ms));
   const said = () => el?.querySelector("[data-run-status-said]")?.textContent;
   const shown = () => el?.querySelector("[data-run-status]")?.textContent;
 
@@ -71,10 +72,16 @@ test("the visible line follows every report; the live region says the first at o
   assert.equal(shown(), "Calling fs_list");
   assert.equal(said(), "Calling fs_list");
   assert.equal(el.querySelector("[data-run-status]")?.getAttribute("aria-live"), "off", "the visible line is announced itself");
+  await pass(ANNOUNCE_EVERY_MS / 2);
   await show(recorded[2]);
   await show(recorded[3]);
   assert.match(shown() ?? "", /calling fs_read \(\+1\)/, "the visible line lagged the reports");
+  await pass(ANNOUNCE_EVERY_MS / 2 - 1);
   assert.equal(said(), "Calling fs_list", "a line was said again inside the interval");
-  await React.act(async () => sleep(every + 60));
+  await pass(1);
   assert.equal(said(), statusLine(recorded[3]), "the newest line was not said when the interval was over");
+  await show(recorded[4]);
+  assert.equal(said(), statusLine(recorded[3]), "the next interval did not start when the line was said");
+  await pass(ANNOUNCE_EVERY_MS);
+  assert.equal(said(), statusLine(recorded[4]));
 });

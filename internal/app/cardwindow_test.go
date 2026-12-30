@@ -124,6 +124,18 @@ func (r *cardRig) window(t *testing.T) *fakeCardWindow {
 	}
 }
 
+// answer answers the card being shown with button, from the card's window.
+func (r *cardRig) answer(t *testing.T, button int) {
+	t.Helper()
+	card, err := r.api.Card(from(cardWin))
+	if err != nil {
+		t.Fatalf("the card's window could not read it: %v", err)
+	}
+	if err := r.api.AnswerCard(from(cardWin), card.ID, button); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func wait(t *testing.T, ch chan askResult) askResult {
 	t.Helper()
 	select {
@@ -256,16 +268,98 @@ func TestCardsAreShownOneAtATime(t *testing.T) {
 		t.Fatalf("a second card window opened (%q) while the first was open", w.title)
 	case <-time.After(100 * time.Millisecond):
 	}
-	c, _ := r.api.Card(from(cardWin))
-	_ = r.api.AnswerCard(from(cardWin), c.ID, 1)
+	r.answer(t, 1)
 	wait(t, first)
 	if w := r.window(t); w.title != "Second" {
 		t.Fatalf("next card %q", w.title)
 	}
-	c, _ = r.api.Card(from(cardWin))
-	_ = r.api.AnswerCard(from(cardWin), c.ID, 0)
+	r.answer(t, 0)
 	if a := wait(t, second); a.button != 0 {
 		t.Fatalf("second answered %+v", a)
+	}
+}
+
+// A card's page may load and ask for its card before the call that opened
+// its window has returned; it gets the card, not a refusal.
+func TestACardAskedForWhileItsWindowOpensIsAnswered(t *testing.T) {
+	r := newCardRig(t)
+	open, caller := r.api.open, r.api.caller
+	asked := make(chan struct{})
+	r.api.caller = func(ctx context.Context) (uint, bool) {
+		close(asked)
+		return caller(ctx)
+	}
+	type read struct {
+		card *CardView
+		err  error
+	}
+	page := make(chan read, 1)
+	r.api.open = func(title string, at cardRect, closed func()) (cardWindow, error) {
+		w, err := open(title, at, closed)
+		go func() {
+			card, err := r.api.Card(from(cardWin))
+			page <- read{card, err}
+		}()
+		<-asked
+		// The page's call is under way and the window is not known yet:
+		// a refusal would come at once.
+		select {
+		case got := <-page:
+			page <- got
+		case <-time.After(50 * time.Millisecond):
+		}
+		return w, err
+	}
+	got := r.ask(context.Background(), confirmCard("Run it?", ""))
+	select {
+	case p := <-page:
+		if p.err != nil {
+			t.Fatalf("the card's page was refused its card: %v", p.err)
+		}
+		if p.card.Title != "Run it?" {
+			t.Fatalf("card %+v", p.card)
+		}
+		r.api.caller = caller
+		if err := r.api.AnswerCard(from(cardWin), p.card.ID, 1); err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the card's page was never answered")
+	}
+	if a := wait(t, got); a.err != nil || a.button != 1 {
+		t.Fatalf("answer %+v", a)
+	}
+}
+
+// A page that asked while its window was being opened is let go when the
+// window cannot be opened.
+func TestACardAskedForInAWindowThatFailsToOpenIsRefused(t *testing.T) {
+	r := newCardRig(t)
+	caller := r.api.caller
+	asked := make(chan struct{})
+	r.api.caller = func(ctx context.Context) (uint, bool) {
+		close(asked)
+		return caller(ctx)
+	}
+	page := make(chan error, 1)
+	r.api.open = func(string, cardRect, func()) (cardWindow, error) {
+		go func() {
+			_, err := r.api.Card(from(cardWin))
+			page <- err
+		}()
+		<-asked
+		return nil, errNoApplication
+	}
+	if _, err := r.api.ask(context.Background(), confirmCard("Run it?", "")); !errors.Is(err, errNoCardWindow) {
+		t.Fatalf("err %v, want errNoCardWindow", err)
+	}
+	select {
+	case err := <-page:
+		if err == nil {
+			t.Fatal("a card with no window was read")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the page is still waiting for its card")
 	}
 }
 
