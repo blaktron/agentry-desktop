@@ -258,10 +258,10 @@ type frontmatter struct {
 
 // DiarizerName names the speaker separation and its models in a transcript
 // whose speakers it told apart.
-const DiarizerName = "sherpa-onnx v2.0.1, segmentation pyannote 3.0, voice embedding NeMo TitaNet small"
+const DiarizerName = "sherpa-onnx v2.0.3, segmentation pyannote 3.0, voice embedding NeMo TitaNet small"
 
 // Transcriber names the engine in the transcript.
-const Transcriber = "whisper.cpp v1.9.5, voice detection silero-v6.2.0"
+const Transcriber = "whisper.cpp v1.9.6, voice detection silero-v6.2.0"
 
 // Render is the transcript as Markdown: plain YAML frontmatter, a heading,
 // what the labels mean, and one line per turn, "[hh:mm:ss] Me: text".
