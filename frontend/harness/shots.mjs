@@ -1,8 +1,9 @@
 // Screenshots of the run surfaces from the design harness, light and dark.
 // It builds the harness in memory and shoots each state into harness/shots/
-// (ignored by git). Two runs over the same source write the same pictures:
-// the pages see one fixed time, time zone and language, and an animation is
-// shot at its end, or at its start when it has none.
+// (ignored by git). Two runs over the same source write the same pictures,
+// but for the antialiasing of a few pixels on curves and rotated edges: the
+// pages see one fixed time, time zone and language, and nothing in them
+// moves.
 //
 //   cd frontend && node harness/shots.mjs
 //
@@ -1324,7 +1325,10 @@ async function buildHarness() {
   const input = (await readdir(here)).filter((f) => f.endsWith(".html")).map((f) => path.join(here, f));
   const built = await build({
     root: here, configFile: path.join(here, "vite.config.ts"), mode: "development", logLevel: "error",
-    build: { write: false, minify: false, rolldownOptions: { input } },
+    // The fonts are part of the stylesheet, so the first layout has them. A
+    // font that arrives after it moves the text of a select by a pixel, or
+    // does not, by which of the two came first.
+    build: { write: false, minify: false, rolldownOptions: { input }, assetsInlineLimit: (file) => (file.endsWith(".ttf") ? true : undefined) },
   });
   return new Map([built].flat().flatMap((b) => b.output).map((f) => [`${base}/${f.fileName}`, f.type === "chunk" ? f.code : f.source]));
 }
@@ -1363,6 +1367,14 @@ try {
     });
     await ctx.route("**/*", serve);
     await ctx.clock.setFixedTime(NOW);
+    // Nothing is animated from the start: an animation ended or rewound for
+    // the picture still leaves some of what it touches drawn as it was at
+    // that moment.
+    await ctx.addInitScript(() => {
+      const still = new CSSStyleSheet();
+      still.replaceSync("*, *::before, *::after { animation: none !important; transition: none !important; }");
+      document.adoptedStyleSheets = [still];
+    });
     contexts[scheme] = ctx;
   }
   const queue = ["light", "dark"].flatMap((scheme) => states.filter((s) => !wanted || wanted.includes(s.name)).map((state) => ({ state, scheme })));
@@ -1390,6 +1402,13 @@ if (failures.length) {
   process.exitCode = 1;
 }
 
+// drawn waits until the page has nothing left to do. The network going quiet
+// is not that: on a busy machine it does while the page is still being put
+// together.
+function drawn(page) {
+  return page.evaluate(() => new Promise((done) => requestIdleCallback(() => requestAnimationFrame(() => requestIdleCallback(() => done(), { timeout: 10_000 })), { timeout: 10_000 })));
+}
+
 async function shoot(page, state, scheme) {
   // A window shot is taken at a window's size: the Unsafe Mode edge is
   // the window's, and the default viewport is as tall as a long panel.
@@ -1398,6 +1417,7 @@ async function shoot(page, state, scheme) {
   // the narrowest width a page is meant to hold.
   if (state.width) await page.setViewportSize({ width: state.width, height: 900 });
   await page.goto(base + state.url, { waitUntil: "networkidle" });
+  await drawn(page);
   // The panel fills itself from the mocked bindings and the scripted
   // log; a beat is enough for both.
   await page.waitForTimeout(500);
@@ -1750,6 +1770,7 @@ async function shoot(page, state, scheme) {
   }
   const file = path.join(outDir, `${state.name}-${scheme}.png`);
   const modal = page.locator(state.locator ?? ".modal").first();
-  await (state.window ? page : (await modal.count()) ? modal : page).screenshot({ path: file, animations: "disabled" });
+  await drawn(page);
+  await (state.window ? page : (await modal.count()) ? modal : page).screenshot({ path: file });
   console.log(`${file}  — ${state.note}`);
 }

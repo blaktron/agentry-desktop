@@ -82,10 +82,12 @@ git. Environment and options:
 A state that fails is reported and the run goes on; the exit status is 1 when
 any state failed, and the last line names them.
 
-Two runs over the same source write the same files, so a picture that changed
-is a page that changed. For that the pages see one fixed time (the `NOW` of
-the script), UTC and US English; an animation or a transition is shot at its
-end, and an endless one (a spinner, a sweeping bar) at its start.
+Two runs over the same source write the same pictures, but for the
+antialiasing of a few pixels on curves and rotated edges, so a picture that
+changed is a page that changed. For that the pages see one fixed time (the `NOW` of
+the script), UTC and US English, and no animation or transition runs: a page
+is drawn as its styles leave it at rest, with its fonts there from the first
+layout.
 
 Each entry of the `states` list in `shots.mjs` has a `name`, a `url` (entry
 and hash), a `note` and optional steps and assertions:
