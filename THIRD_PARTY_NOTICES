@@ -1247,7 +1247,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------------
-github.com/blaktron/agentry-cli v0.7.77
+github.com/blaktron/agentry-cli v0.7.78
 github.com/blaktron/agentry v0.7.22
 
 MIT License
@@ -1651,11 +1651,11 @@ github.com/go-logr/logr v1.4.4
 
 ------------------------------------------------------------------------------
 github.com/go-logr/stdr v1.2.2
-github.com/go-openapi/analysis v1.1.1
+github.com/go-openapi/analysis v1.1.2
 github.com/go-openapi/core/json v0.0.5
 github.com/go-openapi/errors v0.23.0
 github.com/go-openapi/go-yaml v0.1.0
-github.com/go-openapi/jsonpointer v1.0.5
+github.com/go-openapi/jsonpointer v1.0.6
 github.com/go-openapi/jsonreference v1.0.5
 github.com/go-openapi/loads v0.27.1
 github.com/go-openapi/runtime/server-middleware v0.36.0
@@ -1670,7 +1670,7 @@ github.com/go-openapi/swag/pools v0.31.0
 github.com/go-openapi/swag/stringutils v0.31.0
 github.com/go-openapi/swag/typeutils v0.31.0
 github.com/go-openapi/swag/yamlutils v0.31.0
-github.com/go-openapi/validate v1.2.1
+github.com/go-openapi/validate v1.2.2
 github.com/google/go-containerregistry v0.22.1
 github.com/oapi-codegen/runtime v1.10.1
 github.com/oklog/ulid/v2 v2.1.2
@@ -2016,7 +2016,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-NOTICE of github.com/go-openapi/jsonpointer v1.0.5:
+NOTICE of github.com/go-openapi/jsonpointer v1.0.6:
 
 Copyright 2015-2025 go-swagger maintainers
 
