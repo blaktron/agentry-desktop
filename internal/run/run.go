@@ -1292,6 +1292,12 @@ func verifyRunAttestation(ctx context.Context, sig *Signature, archiveDigest str
 	switch att.State {
 	case trust.StateVerified:
 		_, _ = fmt.Fprintf(logw, "attestation: verified (key %s)\n", att.KeyID)
+		if note := att.RetiredNote(); note != "" {
+			_, _ = fmt.Fprintf(logw, "  %s\n", note)
+		}
+		if att.HandedOver != "" {
+			_, _ = fmt.Fprintln(logw, "note: "+att.HandedOver)
+		}
 		return receipt.Attestation{State: trust.StateVerified, KeyID: att.KeyID, Verified: true}, nil
 	case trust.StateUnsigned:
 		if !acceptUnsigned {
@@ -1306,12 +1312,8 @@ func verifyRunAttestation(ctx context.Context, sig *Signature, archiveDigest str
 		_, _ = fmt.Fprintf(logw, "warning: unscanned — running %s, which the registry admitted without a scan, because it was explicitly accepted; the run is marked unscanned in its receipts\n", sig.Ref)
 		return receipt.Attestation{State: trust.StateUnscanned, Consent: receipt.ConsentAllowUnscanned}, nil
 	default:
-		hint := ""
-		if att.KeyRotated {
-			hint = " (the registry advertises signing key ids you have not pinned — re-pin deliberately if this rotation is expected)"
-		}
-		return receipt.Attestation{}, fmt.Errorf("attestation %s for %s: %s%s — refusing to run",
-			att.State, sig.Ref, att.Detail, hint)
+		return receipt.Attestation{}, fmt.Errorf("attestation %s for %s: %s — refusing to run",
+			att.State, sig.Ref, att.Detail)
 	}
 }
 

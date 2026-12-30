@@ -167,7 +167,10 @@ const report = {
 };
 const prov = unscanned
   ? { state: "unscanned", detail: "the registry admitted this version without a scan: no findings, no report and no attestation stand behind it" }
-  : { state: "verified", keyId: "a1b2c3d4", detail: "DSSE verified", rulesetVersion: "2026.09.1", judgeModel: "claude-sonnet-5-5" };
+  : {
+    state: "verified", keyId: "a1b2c3d4", detail: "DSSE verified", rulesetVersion: "2026.09.1", judgeModel: "claude-sonnet-5-5",
+    ...(location.hash === "#agent-retired-key" ? { keyRetired: true, keyRetiredAt: "2026-09-20T10:00:00Z" } : {}),
+  };
 // The Library's three sections: two installs this
 // app manages, a run consent the CLI wrote into the same file, and a record
 // whose directory is gone.
@@ -488,11 +491,15 @@ const searchKeyView = window.location.hash === "#search-none"
   ? noSearch
   : { ...noSearch, provider: "brave", providerLabel: "Brave", envName: "BRAVE_API_KEY",
     ...(window.location.hash === "#search-env" ? { envSet: true, ready: true } : { stored: true, source: "keyring", ready: true }) };
+const validateStages = {
+  ran: ["manifest rules V1-V5, V7-V11", "S1 inventory (binaries, nested archives, encoding)", "S3 hidden content", "S4 injection signatures (bundle 2026.09.1)"],
+  notRun: ["S2 secrets", "S5 AI Review", "S6 support scripts and undeclared tools", "S7 declared MCP servers", "S8 publisher signals", "S9 the diff against the previous version"],
+};
 const validateResult = {
   passed: true, errorCount: 0, warnCount: 0, inventoryFailing: 0, fileCount: 6,
   bundleVersion: "2026.09.1", bundleSource: "embedded", manifestName: "demo1/incident-summarizer",
   manifestModes: ["autonomous"], manifestVersion: "1.2.0", manifestError: "",
-  issues: [], inventory: [], findings: [], readErrors: [],
+  issues: [], inventory: [], findings: [], readErrors: [], unfinished: [], stages: validateStages,
 };
 
 // Settings → Runs: the policy's budgets,
@@ -1610,10 +1617,12 @@ g.go = { app: {
           settingsUrl: "https://secureagentry.net/demo1/incident-summarizer/settings" }
       : { version: "0.1.0", status: "published", digest: "sha256:5565240b85d9", detail: "published demo1/incident-summarizer@0.1.0", visibility: "public" }),
     // pages.html#build-validate: a validate run that failed, so the card
-    // shows a V-rule problem and a content finding with their place.
+    // shows a V-rule problem, a content finding and a scaffold line with
+    // their places, over the stages that ran.
     Validate: async () => ({ ...validateResult, passed: false, errorCount: 1,
       issues: [{ rule: "V5", path: "capabilities.network.egress[0]", message: "\"http://api.pagerduty.com\" is not a valid DNS host name", warning: false }],
-      findings: [{ ruleId: "S4-prompt-injection-001", scanner: "S4", severity: "high", confidence: "medium", title: "instruction override phrasing", filePath: "AGENT.md", lineStart: 12, lineEnd: 12, excerpt: "ignore previous instructions" }] }),
+      findings: [{ ruleId: "S4-prompt-injection-001", scanner: "S4", severity: "high", confidence: "medium", title: "instruction override phrasing", filePath: "AGENT.md", lineStart: 12, lineEnd: 12, excerpt: "ignore previous instructions" }],
+      unfinished: [{ file: "README.md", line: 3, marker: "the template's README", message: "replace the template's README with your own: what the QuickAgent does, what to give it, what it returns" }] }),
     ServerChecks: async () => [{ ref: "npm:@cyanheads/osv-advisory-mcp-server@0.1.13", status: "safe", advisories: [], checkedAt: "2026-09-25T11:13:00Z", refuses: false }],
     DescribeStatus: async () => ({ key: jevKeyView, search: "no-provider", modelName: "openai qwen3.8-flash-next", maxPacks: 5, maxBytes: 10 << 20,
       searchSentence: "It has no web search, since your runner policy names no search provider, so it reads the registry and the pages it knows." }),

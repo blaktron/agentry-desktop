@@ -8,6 +8,7 @@ import * as InstallAPI from "../../bindings/github.com/blaktron/agentry-desktop/
 import { ChooseDirectory } from "../../bindings/github.com/blaktron/agentry-desktop/internal/app/app";
 import * as install from "../../bindings/github.com/blaktron/agentry-desktop/internal/install/models";
 import { DeclaredServersTable, ErrorBox, SignedBadge, Spinner, fmtBinaryBytes, shortDigest, useDialog } from "../ui";
+import { retiredNote } from "../attestation";
 import { secretsRow } from "../requiredKeys";
 import { browserCap, browserLine } from "../browser";
 import { acceptSentence } from "../installConsent";
@@ -162,6 +163,9 @@ export default function InstallWizard({
                   ? <span>DSSE signature valid (key <span className="mono">{plan.attestation.keyId}</span>){plan.attestation.rulesetVersion ? ` — scanned with ruleset ${plan.attestation.rulesetVersion}` : ""}</span>
                   : <span>{plan.attestation.state}: {plan.attestation.detail}</span>}
               </div>
+              {plan.attestation.state === "verified" && retiredNote(plan.attestation) && (
+                <div className="kv"><span className="k">note</span><span>{retiredNote(plan.attestation)}</span></div>
+              )}
               <div className="kv"><span className="k">destination</span><span className="mono">{plan.paths.dest}</span></div>
               {plan.paths.agentsMd && <div className="kv"><span className="k">updates</span><span className="mono">{plan.paths.agentsMd}</span></div>}
               {plan.prevVersion && <div className="kv"><span className="k">installed here</span><span className="mono">{plan.prevVersion}</span></div>}
@@ -180,7 +184,7 @@ export default function InstallWizard({
             )}
 
             <h3>Declared capabilities</h3>
-            <CapsTable caps={plan.capabilities} shipped={plan.shippedKnowledge} secrets={secretsRow(plan.declaredSecrets, plan.optionalSecrets)} serverReach={plan.serverReach} />
+            <CapsTable caps={plan.capabilities} shipped={plan.shippedKnowledge} shipsSkills={plan.shipsSkills} secrets={secretsRow(plan.declaredSecrets, plan.optionalSecrets)} serverReach={plan.serverReach} />
             {(plan.mcpServers ?? []).length > 0 && (
               <>
                 <h3>Declared MCP servers</h3>
@@ -262,7 +266,7 @@ export default function InstallWizard({
   );
 }
 
-function CapsTable({ caps, shipped, secrets, serverReach }: { caps: install.Plan["capabilities"]; shipped?: install.ShippedPack[]; secrets: string; serverReach?: string[] }) {
+function CapsTable({ caps, shipped, shipsSkills, secrets, serverReach }: { caps: install.Plan["capabilities"]; shipped?: install.ShippedPack[]; shipsSkills?: boolean; secrets: string; serverReach?: string[] }) {
   const rows: [string, string][] = [];
   const list = (v?: string[]) => (v && v.length ? v.join(", ") : "");
   if (list(caps.egressHosts)) rows.push(["network egress", list(caps.egressHosts)]);
@@ -295,6 +299,8 @@ function CapsTable({ caps, shipped, secrets, serverReach }: { caps: install.Plan
     };
     rows.push(["knowledge", "ships " + (caps.knowledge ?? []).map(sized).join(", ")]);
   }
+  // The skills it ships, in the core's words for the grant.
+  if (shipsSkills) rows.push(["skills", "the skills it ships"]);
   if (rows.length === 0) return <p className="muted">None declared (pure text).</p>;
   return (
     <table className="caps-table selectable">

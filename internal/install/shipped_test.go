@@ -2,6 +2,7 @@ package install
 
 import (
 	"bytes"
+	"context"
 	"os"
 	"path/filepath"
 	"slices"
@@ -66,5 +67,27 @@ func TestTheArchiveMayNotShipMoreThanConsented(t *testing.T) {
 	}
 	if got := installed.Snapshot(ship("aws-docs").Contract()); !slices.Equal(got.Knowledge, []string{"aws-docs"}) {
 		t.Fatalf("the recorded contract = %+v", got)
+	}
+}
+
+// The plan says whether the release gives a run the skills it ships, as the
+// manifest the person consents to declares it.
+func TestThePlanSaysTheReleaseShipsSkills(t *testing.T) {
+	for _, ships := range []bool{true, false} {
+		isolate(t)
+		doc := map[string]any{
+			"schemaVersion": "2", "name": "demo", "namespace": "acme", "modes": []string{"autonomous"}, "version": "1.0.0", "summary": "Test agent",
+			"entrypoints":  map[string]any{"instruction": "SKILL.md"},
+			"capabilities": map[string]any{"skills": ships},
+			"publish":      map[string]any{"include": []string{"SKILL.md", "agent.yaml", "skills/**"}},
+		}
+		reg := startRegistry(t, &fakeRegistry{manifestDoc: doc, archive: archiveWithManifest(t, doc)})
+		plan, err := NewEngine().Prepare(context.Background(), reg, "acme/demo", "claude-skill", t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if plan.ShipsSkills != ships {
+			t.Errorf("a release whose manifest says %v: plan says %v", ships, plan.ShipsSkills)
+		}
 	}
 }

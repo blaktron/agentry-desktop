@@ -152,8 +152,8 @@ func (b *BuildAPI) ServerChecks(reg string, m build.Model) []mcpvuln.Status {
 	return mcpvuln.Check(b.app.ctx, reg, m.DeclaredServers()).Statuses
 }
 
-// Validate runs the same offline checks the Validate page runs (manifest
-// V-rules + S1/S3/S4), on the saved workspace.
+// Validate runs the same offline checks the Validate page runs, on the saved
+// workspace.
 func (b *BuildAPI) Validate(dir string) (*validate.Result, error) {
 	if err := b.app.requirePicked("folder", dir); err != nil {
 		return nil, err

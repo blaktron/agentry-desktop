@@ -6,6 +6,7 @@
 //   #validate          Validate with a folder chosen: the action beside it
 //   #validate-nokey    the same without an AI Review key: add one
 //   #validate-clean    a clean folder answered with every list null
+//   #validate-scaffold a folder that still has a scaffold's lines
 //                      and no readErrors: PASSED, never the page's error
 //                      boundary
 //   #review-running    a review under way: the stage, time, turns, tokens
@@ -108,7 +109,13 @@ g.go = { app: {
   },
   ValidateAPI: { Run: async () => ({ passed: true, errorCount: 0, warnCount: 0, inventoryFailing: 0, fileCount: 4, bundleVersion: "0.3.2", bundleSource: "embedded",
     manifestName: "me/release-notes", manifestModes: ["autonomous"], manifestVersion: "0.1.0",
-    ...(clean ? { issues: null, inventory: null, findings: null } : { issues: [], inventory: [], findings: [], readErrors: [] }) }) },
+    stages: { ran: ["manifest rules V1-V5, V7-V11", "S1 inventory (binaries, nested archives, encoding)", "S3 hidden content", "S4 injection signatures (bundle 0.3.2)"],
+      notRun: ["S2 secrets", "S5 AI Review", "S6 support scripts and undeclared tools", "S7 declared MCP servers", "S8 publisher signals", "S9 the diff against the previous version"] },
+    ...(clean ? { issues: null, inventory: null, findings: null, unfinished: null }
+      : hash === "validate-scaffold" ? { passed: false, issues: [], inventory: [], findings: [], readErrors: [], unfinished: [
+        { file: "agent.yaml", marker: "TODO summary", message: "summary is the scaffold's TODO line; write one line saying what this QuickAgent does" },
+        { file: "LICENSE", line: 1, marker: "placeholder licence note", message: "replace the note with the full text of the licence agent.yaml declares" }] }
+      : { issues: [], inventory: [], findings: [], readErrors: [], unfinished: [] }) }) },
   RunAPI: { ForgetRun: async () => undefined, ShowRunFolder: async () => undefined },
   App: { ChooseDirectory: async () => DIR, OpenExternal: async () => undefined },
 } };

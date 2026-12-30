@@ -1379,8 +1379,8 @@ func contractConsentText(plan, export *install.Plan) string {
 
 // declaredLines are what a release's contract declares, a line each, as a
 // consent lists them: its egress and commands, its files, its keys, its
-// target hosts and browser, each MCP server's own reach and the knowledge
-// it ships.
+// target hosts and browser, each MCP server's own reach, and the knowledge
+// and the skills it ships.
 func declaredLines(plan *install.Plan) []string {
 	var lines []string
 	c := plan.Capabilities
@@ -1416,6 +1416,9 @@ func declaredLines(plan *install.Plan) []string {
 	lines = append(lines, plan.ServerReach...)
 	if len(c.Knowledge) > 0 {
 		lines = append(lines, "knowledge: ships "+shippedKnowledgeText(plan))
+	}
+	if plan.ShipsSkills {
+		lines = append(lines, "skills: "+manifest.ShippedSkillsWords)
 	}
 	return lines
 }
@@ -1531,8 +1534,10 @@ type ValidateAPI struct {
 	app *App
 }
 
-// Run validates a local agent folder with the same packages the publication
-// pipeline runs (parity by construction).
+// Run validates a local agent folder as `agentry validate` does: the manifest
+// rules and the S1, S3 and S4 stages of the publication pipeline, and the
+// scaffold lines still in it. The result names the stages only the registry
+// runs.
 func (v *ValidateAPI) Run(dir string) (*validate.Result, error) {
 	if dir == "" {
 		return nil, fmt.Errorf("pick a folder to validate")

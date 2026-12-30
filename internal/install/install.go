@@ -252,6 +252,9 @@ type Plan struct {
 	// Capabilities.Knowledge), with its size where the archive's headers
 	// gave it.
 	ShippedKnowledge []ShippedPack `json:"shippedKnowledge"`
+	// ShipsSkills is whether the release gives a run the skills in its
+	// archive (the manifest's capabilities.skills): a line of its contract.
+	ShipsSkills bool `json:"shipsSkills"`
 	// MCPServers is each declared MCP server's pin, tool allowlist and
 	// plain env, for the review; never a secret.
 	MCPServers []mcpview.Server `json:"mcpServers"`
@@ -464,12 +467,8 @@ func (e *Engine) prepare(ctx context.Context, regURL, ref, target, dir string, a
 		// Confirm, unscanned only behind acceptUnscanned — the plan carries
 		// the state either way.
 	default: // mismatch, unverifiable
-		hint := ""
-		if att.KeyRotated {
-			hint = " (the registry advertises signing key ids you have not pinned — re-pin deliberately if this rotation is expected)"
-		}
-		return nil, fmt.Errorf("attestation %s for %s/%s@%s: %s%s — refusing to install",
-			att.State, res.Namespace, res.Name, res.Version, att.Detail, hint)
+		return nil, fmt.Errorf("attestation %s for %s/%s@%s: %s — refusing to install",
+			att.State, res.Namespace, res.Name, res.Version, att.Detail)
 	}
 
 	// The resolve response's manifest is not covered by the digest or the
@@ -521,6 +520,7 @@ func (e *Engine) prepare(ctx context.Context, regURL, ref, target, dir string, a
 		Unscanned:   att.State == trust.StateUnscanned,
 
 		Capabilities:    installed.Snapshot(m.Contract()),
+		ShipsSkills:     m.Capabilities.Skills,
 		DeclaredSecrets: declaredSecrets(m),
 		OptionalSecrets: optionalSecrets(m),
 		MCPServers:      mcpview.Of(m.Capabilities),

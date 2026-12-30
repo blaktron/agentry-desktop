@@ -5,6 +5,10 @@
 // @ts-ignore: Unused imports
 import { Create as $Create } from "@wailsio/runtime";
 
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as validate$0 from "../../../agentry-cli/pkg/validate/models.js";
+
 /**
  * InventoryFinding is one S1-subset result.
  */
@@ -99,6 +103,18 @@ export class Result {
     "issues": Issue[];
     "inventory": InventoryFinding[];
     "findings": ScanFinding[];
+
+    /**
+     * Unfinished are the scaffold lines the package still ships; any of them
+     * fails the check.
+     */
+    "unfinished": validate$0.Unfinished[];
+
+    /**
+     * Stages names the registry's stages this check ran and the ones only
+     * the registry runs: a pass is a pass of the first alone.
+     */
+    "stages": validate$0.Stages;
     "bundleVersion": string;
     "bundleSource": string;
     "fileCount": number;
@@ -121,6 +137,12 @@ export class Result {
         }
         if (!("findings" in $$source)) {
             this["findings"] = [];
+        }
+        if (!("unfinished" in $$source)) {
+            this["unfinished"] = [];
+        }
+        if (!("stages" in $$source)) {
+            this["stages"] = (new validate$0.Stages());
         }
         if (!("bundleVersion" in $$source)) {
             this["bundleVersion"] = "";
@@ -155,7 +177,9 @@ export class Result {
         const $$createField5_0 = $$createType2;
         const $$createField6_0 = $$createType4;
         const $$createField7_0 = $$createType6;
-        const $$createField11_0 = $$createType0;
+        const $$createField8_0 = $$createType8;
+        const $$createField9_0 = $$createType9;
+        const $$createField13_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("manifestModes" in $$parsedSource) {
             $$parsedSource["manifestModes"] = $$createField2_0($$parsedSource["manifestModes"]);
@@ -169,8 +193,14 @@ export class Result {
         if ("findings" in $$parsedSource) {
             $$parsedSource["findings"] = $$createField7_0($$parsedSource["findings"]);
         }
+        if ("unfinished" in $$parsedSource) {
+            $$parsedSource["unfinished"] = $$createField8_0($$parsedSource["unfinished"]);
+        }
+        if ("stages" in $$parsedSource) {
+            $$parsedSource["stages"] = $$createField9_0($$parsedSource["stages"]);
+        }
         if ("readErrors" in $$parsedSource) {
-            $$parsedSource["readErrors"] = $$createField11_0($$parsedSource["readErrors"]);
+            $$parsedSource["readErrors"] = $$createField13_0($$parsedSource["readErrors"]);
         }
         return new Result($$parsedSource as Partial<Result>);
     }
@@ -189,7 +219,6 @@ export class ScanFinding {
     "lineStart": number;
     "lineEnd": number;
     "excerpt": string;
-    "taxonomy"?: string[];
 
     /** Creates a new ScanFinding instance. */
     constructor($$source: Partial<ScanFinding> = {}) {
@@ -228,11 +257,7 @@ export class ScanFinding {
      * Creates a new ScanFinding instance from a string or object.
      */
     static createFrom($$source: any = {}): ScanFinding {
-        const $$createField9_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        if ("taxonomy" in $$parsedSource) {
-            $$parsedSource["taxonomy"] = $$createField9_0($$parsedSource["taxonomy"]);
-        }
         return new ScanFinding($$parsedSource as Partial<ScanFinding>);
     }
 }
@@ -245,3 +270,6 @@ const $$createType3 = InventoryFinding.createFrom;
 const $$createType4 = $Create.Array($$createType3);
 const $$createType5 = ScanFinding.createFrom;
 const $$createType6 = $Create.Array($$createType5);
+const $$createType7 = validate$0.Unfinished.createFrom;
+const $$createType8 = $Create.Array($$createType7);
+const $$createType9 = validate$0.Stages.createFrom;

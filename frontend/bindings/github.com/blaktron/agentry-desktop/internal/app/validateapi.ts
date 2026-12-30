@@ -15,8 +15,10 @@ import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Cr
 import * as validate$0 from "../validate/models.js";
 
 /**
- * Run validates a local agent folder with the same packages the publication
- * pipeline runs (parity by construction).
+ * Run validates a local agent folder as `agentry validate` does: the manifest
+ * rules and the S1, S3 and S4 stages of the publication pipeline, and the
+ * scaffold lines still in it. The result names the stages only the registry
+ * runs.
  */
 export function Run(dir: string): $CancellablePromise<validate$0.Result> {
     return $Call.ByName("github.com/blaktron/agentry-desktop/internal/app.ValidateAPI.Run", dir).then(($result: any) => {

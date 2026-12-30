@@ -3,6 +3,7 @@
 import React from "react";
 import * as mcpview from "../bindings/github.com/blaktron/agentry-desktop/internal/mcpview/models";
 import * as trust from "../bindings/github.com/blaktron/agentry-cli/pkg/trust/models";
+import { retiredNote } from "./attestation";
 import { RevealText } from "./reveal";
 import { browserBadge, browserCap, browserLine } from "./browser";
 
@@ -47,7 +48,7 @@ export function SignedBadge({ att }: { att: trust.AttestationResult | null }) {
   if (!att) return null;
   switch (att.state) {
     case "verified":
-      return <span className="badge ok" title={att.detail}>DSSE-signed · key {att.keyId}</span>;
+      return <span className="badge ok" title={retiredNote(att) ?? att.detail}>DSSE-signed · key {att.keyId}</span>;
     case "unsigned":
       return <span className="badge warn" title={att.detail}>unsigned</span>;
     case "unscanned":

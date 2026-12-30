@@ -2,9 +2,11 @@ package validate
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -240,5 +242,144 @@ func TestValidateACleanFolderSendsEmptyListsNotNull(t *testing.T) {
 				t.Fatalf("held %d list fields, want at least issues, inventory and findings", held)
 			}
 		})
+	}
+}
+
+// write lays files over dir.
+func write(t *testing.T, dir string, files map[string]string) {
+	t.Helper()
+	for name, content := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// scaffoldYAML is a manifest under the identity a scaffold gives it.
+func scaffoldYAML(namespace, summary, author string) string {
+	return `schemaVersion: "2"
+name: my-quickagent
+namespace: ` + namespace + `
+modes: [autonomous]
+version: 0.1.0
+summary: "` + summary + `"
+license: MIT
+authors:
+  - name: ` + author + `
+entrypoints:
+  instruction: AGENT.md
+runtime:
+  interfaces: [claude-skill, agents-md]
+capabilities: {}
+publish:
+  include: [agent.yaml, AGENT.md, README.md, LICENSE]
+`
+}
+
+// TestValidateListsTheScaffoldLinesUntilTheyAreWritten: a folder that still
+// holds what the QuickAgent template, `agentry init` or the Drafter wrote for
+// the author to replace does not pass, and lists each line; with those lines
+// written, the same folder passes.
+func TestValidateListsTheScaffoldLinesUntilTheyAreWritten(t *testing.T) {
+	const agentMD = "# my-quickagent\n\nSummarise the notes under /inputs.\n"
+	todo := "TODO one line (at most 140 chars) saying what this QuickAgent does"
+	placeholder := "PLACEHOLDER LICENSE NOTE\n\nagent.yaml declares the SPDX id \"MIT\". Replace this file with the\nfull text of the license you actually chose before publishing publicly\n"
+	written := map[string]string{
+		"agent.yaml": scaffoldYAML("acme", "Summarises the notes you add.", "Acme"),
+		"AGENT.md":   agentMD,
+		"README.md":  "# my-quickagent\n\nAdd notes; it returns a summary.\n",
+		"LICENSE":    "MIT License\n\nCopyright (c) 2026 Acme\n",
+	}
+	for _, tc := range []struct {
+		name     string
+		scaffold map[string]string
+		want     []string
+	}{
+		{"the template", map[string]string{
+			"agent.yaml": scaffoldYAML("your-namespace", "Reads the files you add and writes a report", "Your Name"),
+			"AGENT.md":   agentMD,
+			"README.md":  "# QuickAgent template\n\n**This README is about the template.** The README you publish is shown on\nits page.\n",
+			"LICENSE":    "MIT License\n\nCopyright (c) <year> <your name>\n",
+		}, []string{
+			"agent.yaml:0 placeholder namespace", "agent.yaml:0 placeholder author",
+			"LICENSE:3 placeholder copyright line", "README.md:3 the template's README",
+		}},
+		{"agentry init", map[string]string{
+			"agent.yaml": scaffoldYAML("acme", todo, "Acme"),
+			"AGENT.md":   "---\nname: my-quickagent\ndescription: " + todo + "\n---\n\n# my-quickagent\n\nTODO write the instructions the agent follows. It receives one task.\n",
+			"README.md":  "# my-quickagent\n\nTODO describe this QuickAgent. This file renders on the QuickAgent page and is\n",
+			"LICENSE":    placeholder,
+		}, []string{
+			"agent.yaml:0 TODO summary", "AGENT.md:3 TODO", "AGENT.md:8 TODO",
+			"LICENSE:1 placeholder licence note", "README.md:3 TODO",
+		}},
+		{"a fresh draft", map[string]string{
+			"agent.yaml": scaffoldYAML("acme", "Summarises the notes you add.", "Acme"),
+			"AGENT.md":   agentMD,
+			"README.md":  "# my-quickagent\n\nDrafted by the Drafter (`agentry draft`). Review the manifest, the instructions and this file before you publish;\n",
+			"LICENSE":    placeholder,
+		}, []string{"LICENSE:1 placeholder licence note", "README.md:3 the Drafter's closing line"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			write(t, dir, tc.scaffold)
+			res, err := Run(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := []string{}
+			for _, u := range res.Unfinished {
+				if u.Message == "" {
+					t.Errorf("%s:%d does not say what to do", u.File, u.Line)
+				}
+				got = append(got, fmt.Sprintf("%s:%d %s", u.File, u.Line, u.Marker))
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("scaffold lines\n got %q\nwant %q", got, tc.want)
+			}
+			if res.Passed {
+				t.Error("a folder with scaffold lines passed")
+			}
+
+			write(t, dir, written)
+			res, err = Run(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !res.Passed || len(res.Unfinished) != 0 {
+				t.Errorf("the written folder did not pass: issues=%+v unfinished=%+v findings=%+v", res.Issues, res.Unfinished, res.Findings)
+			}
+		})
+	}
+}
+
+// TestValidateNamesTheStagesItRan: the result says which of the registry's
+// stages ran on this computer and which only the registry runs, and a folder
+// with no manifest moves the manifest rules to the second list and changes no
+// other name.
+func TestValidateNamesTheStagesItRan(t *testing.T) {
+	res, err := Run(benignWorkspace(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Stages.Ran) != 4 || len(res.Stages.NotRun) != 6 {
+		t.Fatalf("stages %+v", res.Stages)
+	}
+	for _, id := range []string{"S1", "S3", "S4"} {
+		if !slices.ContainsFunc(res.Stages.Ran, func(s string) bool { return strings.HasPrefix(s, id+" ") }) {
+			t.Errorf("%s is not among the stages that ran: %q", id, res.Stages.Ran)
+		}
+	}
+	noManifest := t.TempDir()
+	write(t, noManifest, map[string]string{"notes.md": "# Notes\n"})
+	bare, err := Run(noManifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := res.Stages.Ran[1:]; !slices.Equal(bare.Stages.Ran, want) {
+		t.Errorf("without a manifest it ran %q, want %q", bare.Stages.Ran, want)
+	}
+	if want := append([]string{res.Stages.Ran[0]}, res.Stages.NotRun...); !slices.Equal(bare.Stages.NotRun, want) {
+		t.Errorf("without a manifest it did not run %q, want %q", bare.Stages.NotRun, want)
 	}
 }
