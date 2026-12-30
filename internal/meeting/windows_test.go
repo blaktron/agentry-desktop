@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"os"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -138,36 +140,82 @@ func TestAWindowTakesOnlyItsAppAndACancelledOneNothing(t *testing.T) {
 	}
 }
 
+// windowClock is a manager's clock and the timers set by it: time passes
+// only when the test says so, however slow the machine is.
+type windowClock struct {
+	mu     sync.Mutex
+	at     time.Time
+	timers []windowTimer
+}
+
+type windowTimer struct {
+	due time.Time
+	run func()
+}
+
+func (c *windowClock) now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.at
+}
+
+func (c *windowClock) after(d time.Duration, f func()) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.timers = append(c.timers, windowTimer{due: c.at.Add(d), run: f})
+}
+
+// pass moves the clock on by d and runs what came due, soonest first.
+func (c *windowClock) pass(d time.Duration) {
+	c.mu.Lock()
+	c.at = c.at.Add(d)
+	var due []windowTimer
+	c.timers = slices.DeleteFunc(c.timers, func(t windowTimer) bool {
+		if t.due.After(c.at) {
+			return false
+		}
+		due = append(due, t)
+		return true
+	})
+	c.mu.Unlock()
+	slices.SortStableFunc(due, func(a, b windowTimer) int { return a.due.Compare(b.due) })
+	for _, t := range due {
+		t.run()
+	}
+}
+
 // A window in which no call is detected records nothing, and a window that
 // closes ends the recording made in it.
 func TestAWindowWithNoCallRecordsNothingAndClosingEndsItsRecording(t *testing.T) {
-	h, d := detecting(t, time.Minute)
-	now := time.Now()
-	quiet, err := h.m.Arm(Window{Title: "Quiet", Start: now.Add(-time.Minute), End: now.Add(50 * time.Millisecond)}, 5*time.Minute, 0)
-	if err != nil {
-		t.Fatal(err)
+	d, clock := newFakeDetector(), &windowClock{at: time.Now()}
+	h := newHarnessWith(t, func(m *Manager) {
+		m.Detector, m.OfferFor, m.Now, m.after = d, time.Minute, clock.now, clock.after
+	})
+	waitFor(t, "the detector to be watched", d.watching)
+	arm := func(title string) Window {
+		w, err := h.m.Arm(Window{Title: title, Start: clock.now().Add(-time.Minute), End: clock.now().Add(30 * time.Minute)}, 5*time.Minute, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return w
 	}
-	time.Sleep(150 * time.Millisecond)
+	quiet := arm("Quiet")
+	clock.pass(31 * time.Minute)
 	if h.rec.count() != 0 {
 		t.Fatal("a window with no call recorded")
 	}
 	if ws := h.m.Windows(); len(ws) != 1 || ws[0].ID != quiet.ID || len(ws[0].Meetings) != 0 {
 		t.Fatalf("windows = %+v, want the closed one listed with no meeting", ws)
 	}
-	if _, err := h.m.Arm(Window{Title: "Short", Start: time.Now().Add(-time.Minute), End: time.Now().Add(300 * time.Millisecond)}, 5*time.Minute, 0); err != nil {
-		t.Fatal(err)
-	}
+	arm("Short")
 	d.events <- CallEvent{Call: zoom}
-	// The ID is taken from the read that saw the recording: the window ends
-	// soon after, so a second read may already find none.
-	var id string
-	waitFor(t, "the recording", func() bool {
-		if r := h.m.Status().Recording; r != nil {
-			id = r.ID
-			return true
-		}
-		return false
-	})
+	waitFor(t, "the recording", func() bool { return h.m.Status().Recording != nil })
+	id := h.m.Status().Recording.ID
+	clock.pass(29 * time.Minute)
+	if r := h.m.Status().Recording; r == nil || r.ID != id {
+		t.Fatalf("a minute before the window closes the recording is %+v, want %s still going", r, id)
+	}
+	clock.pass(time.Minute)
 	waitFor(t, "the window to end it", func() bool { return h.m.Status().Recording == nil })
 	if st := h.meeting(t, id).State; st == StateRecording {
 		t.Fatalf("the meeting is still %s", st)

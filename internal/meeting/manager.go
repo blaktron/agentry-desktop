@@ -162,6 +162,9 @@ type Manager struct {
 	// written, in the transcription worker: it hands the transcript on.
 	Transcribed func(id string)
 	Now         func() time.Time
+	// after runs f once d has passed; nil is time.AfterFunc. A test that
+	// moves Now moves this with it.
+	after func(d time.Duration, f func())
 
 	mu sync.Mutex
 	// noticeMu orders the recording's notification: raised, replaced and

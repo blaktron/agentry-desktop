@@ -195,6 +195,10 @@ var cards = newCardWindowAPI()
 type pendingCard struct {
 	view   CardView
 	answer chan int
+	// placed is closed once the card's window is known, or could not be
+	// opened: a page may ask for its card before the call that opened its
+	// window has returned.
+	placed chan struct{}
 	loaded chan struct{}
 	load   sync.Once
 	// closed says the person closed the window, which then needs no Close.
@@ -236,7 +240,7 @@ func (c *CardWindowAPI) ask(ctx context.Context, view CardView) (int, error) {
 	if view.Cancel < 0 || view.Cancel >= len(view.Buttons) {
 		view.Cancel = len(view.Buttons) - 1
 	}
-	p := &pendingCard{view: view, answer: make(chan int, 1), loaded: make(chan struct{})}
+	p := &pendingCard{view: view, answer: make(chan int, 1), placed: make(chan struct{}), loaded: make(chan struct{})}
 
 	c.mu.Lock()
 	c.cur = p
@@ -247,11 +251,13 @@ func (c *CardWindowAPI) ask(ctx context.Context, view CardView) (int, error) {
 	})
 	if err != nil || w == nil {
 		c.clear()
+		close(p.placed)
 		return view.Cancel, errNoCardWindow
 	}
 	c.mu.Lock()
 	c.win = w
 	c.mu.Unlock()
+	close(p.placed)
 	defer func() {
 		c.clear()
 		if !p.closed.Load() {
@@ -298,19 +304,33 @@ func (c *CardWindowAPI) clear() {
 }
 
 // fromCardWindow is the card being shown, when ctx is a call from its own
-// window, and a refusal otherwise.
+// window, and a refusal otherwise. A call that arrives while the card's
+// window is still being opened waits for it.
 func (c *CardWindowAPI) fromCardWindow(ctx context.Context) (*pendingCard, error) {
 	var id uint
 	ok := false
 	if c.caller != nil && ctx != nil {
 		id, ok = c.caller(ctx)
 	}
+	if !ok {
+		return nil, errors.New("a card is answered only in its own window")
+	}
+	c.mu.Lock()
+	p := c.cur
+	c.mu.Unlock()
+	if p != nil {
+		select {
+		case <-p.placed:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.cur == nil || c.win == nil {
 		return nil, errors.New("no card is open")
 	}
-	if !ok || id != c.win.ID() {
+	if id != c.win.ID() {
 		return nil, errors.New("a card is answered only in its own window")
 	}
 	return c.cur, nil
