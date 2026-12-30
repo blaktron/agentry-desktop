@@ -1029,8 +1029,8 @@ func exportAgentsMD(staging string, p Paths, m *manifest.Manifest, ns, version s
 	if rerr != nil {
 		rel = p.Dest
 	}
-	updated := withSection(string(existing), ns, m.Name, version, m.Summary, filepath.ToSlash(rel))
-	if err := dirpublish.ReplaceFile(p.AgentsMD, []byte(updated), 0o644); err != nil {
+	updated := export.UpsertAgentsMDSection(existing, ns, m.Name, version, m.Summary, filepath.ToSlash(rel))
+	if err := dirpublish.ReplaceFile(p.AgentsMD, updated, 0o644); err != nil {
 		return fmt.Errorf("write %s: %w", p.AgentsMD, err)
 	}
 	return nil
