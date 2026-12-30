@@ -26,7 +26,7 @@ running use the same Go libraries as the server and the CLI
 - Node 26 (what CI uses) and npm
 - The Wails v3 CLI, `wails3`, at the version `go.mod` pins (it needs no C
   toolchain):
-  `CGO_ENABLED=0 go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0`
+  `CGO_ENABLED=0 go install github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0`
 - Linux, to build or run the app itself: the GTK 4 and WebKitGTK 6.0
   development headers and `pkg-config` (Debian and Ubuntu: `libgtk-4-dev
   libwebkitgtk-6.0-dev pkg-config`; Fedora: `gtk4-devel webkitgtk6.0-devel`).

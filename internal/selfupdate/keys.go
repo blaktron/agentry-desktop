@@ -166,6 +166,11 @@ func (f *KeyFile) KeySet() (*KeySet, error) {
 		if err := pub.UnmarshalText([]byte(strings.TrimSpace(k.PublicKey))); err != nil {
 			return nil, fmt.Errorf("%s does not carry a minisign public key: %w", where, err)
 		}
+		// minisign also makes SLH-DSA keys. Verify accepts Ed25519 signatures
+		// only, so such a key could never authorise an update.
+		if pub.Algorithm() != minisign.EdDSA {
+			return nil, fmt.Errorf("%s has algorithm %#04x, and releases of this product are signed with Ed25519 keys (%#04x)", where, pub.Algorithm(), minisign.EdDSA)
+		}
 		// The id in the file is redundant with the key, which is why it is
 		// worth checking rather than trusting: the two disagreeing is the
 		// signature of a paste that took the comment line from one key and the

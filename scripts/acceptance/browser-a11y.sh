@@ -9,7 +9,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 FRONTEND="$ROOT/frontend"
 PW_VERSION="$(node -p 'require(process.argv[1]).packages["node_modules/@playwright/test"].version' "$FRONTEND/package-lock.json")"
-IMAGE="${PLAYWRIGHT_IMAGE:-mcr.microsoft.com/playwright:v$PW_VERSION-noble}"
+IMAGE="${PLAYWRIGHT_IMAGE:-mcr.microsoft.com/playwright:v$PW_VERSION-resolute}"
 NAME="agentry-desktop-a11y-$$"
 # The harness's port: HARNESS_PORT, else one the system has free now, so
 # two runs on one host (the runners share its network) do not collide.

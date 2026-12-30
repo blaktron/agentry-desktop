@@ -10,15 +10,15 @@
     "test": "node --import ./tests/register.mjs --experimental-strip-types --no-warnings=ExperimentalWarning --test 'tests/**/*.test.ts'"
   },
   "dependencies": {
-    "@tiptap/core": "^3.35.1",
-    "@tiptap/extension-link": "^3.35.1",
-    "@tiptap/extension-list": "^3.35.1",
-    "@tiptap/markdown": "^3.35.1",
-    "@tiptap/pm": "^3.35.1",
-    "@tiptap/react": "^3.35.1",
-    "@tiptap/starter-kit": "^3.35.1",
-    "@wailsio/runtime": "3.1.0",
-    "marked": "^18.4.0",
+    "@tiptap/core": "^3.35.3",
+    "@tiptap/extension-link": "^3.35.3",
+    "@tiptap/extension-list": "^3.35.3",
+    "@tiptap/markdown": "^3.35.3",
+    "@tiptap/pm": "^3.35.3",
+    "@tiptap/react": "^3.35.3",
+    "@tiptap/starter-kit": "^3.35.3",
+    "@wailsio/runtime": "3.2.0",
+    "marked": "^18.4.5",
     "pdfjs-dist": "6.5.438",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -26,13 +26,13 @@
     "remark-gfm": "^4.0.1"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.2",
-    "@types/react": "^19.3.3",
+    "@playwright/test": "^1.66.1",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.3.1",
+    "@vitejs/plugin-react": "^6.4.0",
     "axe-core": "^4.14.1",
-    "jsdom": "^31.0.1",
-    "typescript": "^7.0.2",
-    "vite": "^8.4.1"
+    "jsdom": "^31.3.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
   }
 }
