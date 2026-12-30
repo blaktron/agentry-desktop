@@ -196,27 +196,50 @@ func DecideSchedule(f Facts) Offer {
 func tokenAndSecrets(f Facts, what string) (reason, remedy string) {
 	required := f.requiredSecrets()
 	secrets := len(required) > 0
-	switch {
-	case secrets && !f.Vault:
+	if secrets && !f.Vault {
 		// A registry without the vault holds no secret of anyone's. A release whose
 		// secrets are all optional runs without them.
 		return "This release requires " + secretList(required) +
 				", and this registry keeps no secrets for runs In Agentry.",
 			"Run it on this machine, where the key stays in the release's own profile."
-	case !f.ScopesKnown:
-		return "This registry did not say what the stored token may do, so the app cannot tell whether it may start " + what + ".",
-			"Sign in again from Settings."
-	case !has(f.Scopes, ScopeRunWrite) || !has(f.Scopes, ScopeRunRead):
-		return "The token stored for this registry does not carry " + ScopeRunRead + " and " + ScopeRunWrite +
-				", which " + what + " In Agentry needs. It was minted before this app asked for them.",
-			"Sign in again from Settings to mint a token that carries them."
-	case secrets && !has(f.Scopes, ScopeSecretWrite):
+	}
+	if reason, remedy = tokenGap(f.ScopesKnown, f.Scopes, what, ScopeRunRead, ScopeRunWrite); reason != "" {
+		return reason, remedy
+	}
+	if secrets && !has(f.Scopes, ScopeSecretWrite) {
 		return "This release requires " + secretList(required) +
 				", and the token stored for this registry does not carry " + ScopeSecretWrite +
 				", which " + what + " In Agentry needs to set a secret your account does not keep. It was minted before this app asked for it.",
 			"Sign in again from Settings to mint a token that carries it."
 	}
 	return "", ""
+}
+
+// tokenGap is why the stored token may not start what ("a run", "a draft") In
+// Agentry, which needs every scope in need, and the way out: two empty
+// strings when it may. known is false when the registry did not say what the
+// token's scopes are.
+func tokenGap(known bool, scopes []string, what string, need ...string) (reason, remedy string) {
+	if !known {
+		return "This registry did not say what the stored token may do, so the app cannot tell whether it may start " + what + ".",
+			"Sign in again from Settings."
+	}
+	for _, s := range need {
+		if !has(scopes, s) {
+			last := len(need) - 1
+			return "The token stored for this registry does not carry " + strings.Join(need[:last], ", ") + " and " + need[last] +
+					", which " + what + " In Agentry needs. It was minted before this app asked for them.",
+				"Sign in again from Settings to mint a token that carries them."
+		}
+	}
+	return "", ""
+}
+
+// accountBusy is why nothing more starts In Agentry while the account has
+// active in flight, and the way out.
+func accountBusy(active *Run) (reason, remedy string) {
+	return "This account already has " + ActiveWhat(active) + " In Agentry in flight. Agentry runs one at a time.",
+		"Wait for it to finish, or cancel it."
 }
 
 // requiredSecrets is every declared secret a run cannot start without: those

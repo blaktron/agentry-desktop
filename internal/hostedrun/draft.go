@@ -141,14 +141,10 @@ func DecideDraft(f DraftFacts) Offer {
 		return Offer{}
 	}
 	o := Offer{Offered: true}
+	if o.Reason, o.Remedy = tokenGap(f.ScopesKnown, f.Scopes, "a draft", ScopeRunRead, ScopeRunWrite); o.Reason != "" {
+		return o
+	}
 	switch {
-	case !f.ScopesKnown:
-		o.Reason = "This registry did not say what the stored token may do, so the app cannot tell whether it may start a draft."
-		o.Remedy = "Sign in again from Settings."
-	case !has(f.Scopes, ScopeRunWrite) || !has(f.Scopes, ScopeRunRead):
-		o.Reason = "The token stored for this registry does not carry " + ScopeRunRead + " and " + ScopeRunWrite +
-			", which a draft In Agentry needs. It was minted before this app asked for them."
-		o.Remedy = "Sign in again from Settings to mint a token that carries them."
 	case !f.StatusKnown:
 		o.Reason = "The registry did not answer whether it is taking drafts."
 		o.Remedy = "Try again, or draft it on this computer."
@@ -156,8 +152,7 @@ func DecideDraft(f DraftFacts) Offer {
 		o.Reason = "This registry is not taking drafts right now."
 		o.Remedy = "Draft it on this computer, or write it yourself step by step."
 	case f.Active != nil:
-		o.Reason = "This account already has " + ActiveWhat(f.Active) + " In Agentry in flight. Agentry runs one at a time."
-		o.Remedy = "Wait for it to finish, or cancel it."
+		o.Reason, o.Remedy = accountBusy(f.Active)
 	default:
 		o.Available = true
 	}

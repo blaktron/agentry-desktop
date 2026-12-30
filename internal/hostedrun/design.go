@@ -1,9 +1,5 @@
 package hostedrun
 
-import (
-	"strings"
-)
-
 // The Report Designer In Agentry. A Report Designer run is a run of kind
 // design_build in the runs extension: Design (a whole report design from a
 // brief, optionally starting from one of the account's designs, with
@@ -170,16 +166,14 @@ func DecideDesign(f DesignFacts, op string) Offer {
 		return Offer{}
 	}
 	o := Offer{Offered: true}
-	switch {
-	case !f.Runs:
+	if !f.Runs {
 		o.Reason = "This registry does not run anything In Agentry, so the Report Designer runs on this computer here."
-	case !f.ScopesKnown:
-		o.Reason = "This registry did not say what the stored token may do, so the app cannot tell whether it may start the Report Designer."
-		o.Remedy = "Sign in again from Settings."
-	case !has(f.Scopes, ScopeRunWrite) || !has(f.Scopes, ScopeRunRead) || !has(f.Scopes, ScopeUserProfile):
-		o.Reason = "The token stored for this registry does not carry " + strings.Join([]string{ScopeRunRead, ScopeRunWrite}, ", ") +
-			" and " + ScopeUserProfile + ", which the Report Designer In Agentry needs. It was minted before this app asked for them."
-		o.Remedy = "Sign in again from Settings to mint a token that carries them."
+		return o
+	}
+	if o.Reason, o.Remedy = tokenGap(f.ScopesKnown, f.Scopes, "the Report Designer", ScopeRunRead, ScopeRunWrite, ScopeUserProfile); o.Reason != "" {
+		return o
+	}
+	switch {
 	case !f.StatusKnown:
 		o.Reason = "The registry did not answer whether it is taking hosted runs."
 		o.Remedy = "Try again, or run the Report Designer on this computer."
@@ -193,8 +187,7 @@ func DecideDesign(f DesignFacts, op string) Offer {
 		o.Reason = "Your library holds the most report designs it keeps, so the Report Designer would have nowhere to save what it makes."
 		o.Remedy = "Delete a design first."
 	case f.Active != nil:
-		o.Reason = "This account already has " + ActiveWhat(f.Active) + " In Agentry in flight. Agentry runs one at a time."
-		o.Remedy = "Wait for it to finish, or cancel it."
+		o.Reason, o.Remedy = accountBusy(f.Active)
 	default:
 		o.Available = true
 	}
