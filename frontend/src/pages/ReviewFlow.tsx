@@ -17,6 +17,7 @@
 import { useState } from "react";
 import * as RunAPI from "../../bindings/github.com/blaktron/agentry-desktop/internal/app/runapi";
 import type * as app from "../../bindings/github.com/blaktron/agentry-desktop/internal/app/models";
+import { serverCheck } from "../advisory";
 import { FoldedLog, ProgressView } from "../progress";
 import { RevealText } from "../reveal";
 import { type ReviewProgress, outcome, outcomeTone } from "../review";
@@ -161,8 +162,7 @@ export function ReviewReport({ v, log }: { v: app.ReviewView; log: string[] }) {
             <ul className="small">
               {v.rules.servers.map((sv, i) => (
                 <li key={i}>
-                  <span className="mono selectable"><RevealText text={sv.ref} /></span>: <RevealText text={sv.status} />
-                  {sv.error && <span className="muted"> (<RevealText text={sv.error} />)</span>}
+                  <span className="mono selectable"><RevealText text={sv.ref} /></span>: <RevealText text={serverCheck(sv).text} />
                 </li>
               ))}
             </ul>

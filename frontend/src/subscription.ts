@@ -25,14 +25,53 @@ export function dayOf(iso: string): string {
 
 export const creditCount = (n: number) => (n === 1 ? "1 credit" : `${n.toLocaleString("en-US")} credits`);
 
-export const runningPromo = (s: app.SubscriptionView) => (s.promo?.state === "running" ? s.promo : null);
+export const runningPromo = (s: Pick<app.SubscriptionView, "promo">) => (s.promo?.state === "running" ? s.promo : null);
 
-// creditsPhrase: what the account has to spend; during a promo trial the
-// credits are the code's.
-export function creditsPhrase(s: app.SubscriptionView): string {
+type Credits = Pick<app.SubscriptionView, "balance" | "allowance" | "promo" | "bought" | "earned">;
+
+// keptCredits: how much of a positive balance is bought credits and how much
+// is earned ones, the bought counted first; nothing of either at a balance of
+// zero or less.
+function keptCredits(s: Credits): { bought: number; earned: number } {
+  const balance = Math.max(s.balance, 0);
+  const bought = Math.min(Math.max(s.bought ?? 0, 0), balance);
+  return { bought, earned: Math.min(Math.max(s.earned ?? 0, 0), balance - bought) };
+}
+
+// creditsPhrase: what the account has to spend, in the site's words: "40 of
+// 50 credits"; during a promo trial the credits are the code's. An account
+// that also holds bought or earned credits, which no reset takes away, reads
+// each part, "1,634 credits: 384 of this month's 1,000 and 1,250 bought", so
+// the month's part is never read against a balance it is only a part of.
+// Where what is left over is still more than the month grants, the line drops
+// the "of": "2,750 credits, 1,250 of them bought".
+export function creditsPhrase(s: Credits): string {
   const promo = runningPromo(s);
-  if (promo && promo.credits) return `${s.balance} of ${promo.credits} promo credits`;
-  return `${s.balance} of ${s.allowance} credits`;
+  const promoCredits = promo?.credits || null;
+  const { bought, earned } = keptCredits(s);
+  const kept: [number, string][] = [];
+  if (bought > 0) kept.push([bought, "bought"]);
+  if (earned > 0) kept.push([earned, "earned"]);
+  if (kept.length === 0) {
+    return promoCredits !== null ? `${s.balance} of ${promoCredits} promo credits` : `${s.balance} of ${s.allowance} credits`;
+  }
+  const total = creditCount(s.balance);
+  const month = s.balance - bought - earned;
+  const grant = promoCredits ?? s.allowance;
+  const parts = kept.map(([n, word]) => `${creditNumber(n)} ${word}`);
+  if (month > grant) {
+    return `${total}, ${creditNumber(kept[0][0])} of them ${kept[0][1]}${parts.slice(1).map((p) => ` and ${p}`).join("")}`;
+  }
+  parts.unshift(`${creditNumber(month)} of ${promoCredits !== null ? `the ${creditNumber(grant)} promo credits` : `this month's ${creditNumber(grant)}`}`);
+  return `${total}: ${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+}
+
+// creditsThisCycle: the credits line for a sentence that goes on about the
+// cycle. The form that names the parts has said which is the month's, and
+// "this cycle" after it would read as when the others were bought or earned.
+export function creditsThisCycle(s: Credits): string {
+  const { bought, earned } = keptCredits(s);
+  return bought > 0 || earned > 0 ? creditsPhrase(s) : `${creditsPhrase(s)} this cycle`;
 }
 
 // changesPhrase: the tier the account moves to at the period's end

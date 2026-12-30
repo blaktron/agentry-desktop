@@ -235,7 +235,7 @@ g.go = { app: {
     }),
   },
   RunAPI: {
-    SetupStatus: async () => ({ dockerOk: hash !== "create-blocked", dockerErr: hash === "create-blocked" ? "Cannot connect to the Docker daemon at unix:///var/run/docker.sock" : "", imagesReady: true, policyExists: true, provider: "anthropic", model: "claude-sonnet-5-5" }),
+    SetupStatus: async () => ({ dockerOk: hash !== "create-blocked", dockerErr: hash === "create-blocked" ? "Cannot connect to the Docker daemon at unix:///var/run/docker.sock" : "", imagesReady: true, policyExists: true, providerSetUp: true, provider: "anthropic", model: "claude-sonnet-5-5" }),
   },
   App: { ChooseFiles: async () => [], ChooseDirectory: async () => "", OpenExternal: async () => undefined },
   SettingsAPI: { Profile: async () => ({ user: {}, subscription: { knowledge: allocation } }) },

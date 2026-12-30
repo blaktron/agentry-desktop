@@ -1196,6 +1196,10 @@ type RunResultView struct {
 	RetryLikelyHelps bool            `json:"retryLikelyHelps,omitempty"`
 	Stage            string          `json:"stage,omitempty"`
 	Reason           *receipt.Reason `json:"reason,omitempty"`
+	// IdleEndSeconds is the Chat idle timeout that ended a chat, in seconds;
+	// omitted for a run and for a chat that ended any other way. The exit
+	// class and code stay the engine's.
+	IdleEndSeconds int `json:"idleEndSeconds,omitempty"`
 	// SavedModel is the saved model the run was on, as its receipt names
 	// it; omitted for a run on a policy with no saved model.
 	SavedModel *receipt.SavedModel `json:"savedModel,omitempty"`
@@ -1222,7 +1226,27 @@ type RunResultView struct {
 // id: each reaches that source's fetch step alone, and a source given none
 // uses the key saved for its host (services_sources.go).
 func (r *RunAPI) RunAgent(reg, ref, task string, inputPaths []string, outDir string, keepProfile *bool, timeoutSec, maxTurns int, acceptUnsigned bool, intakeAnswers map[string]string, allowVulnerableMCP, acceptUnscanned bool, knowledge []string, writeInVoice bool, sourceTokens map[string]string, hostSignIns map[string]run.HostSignIn, destinations []string, reportDesign, model string) (*RunResultView, error) {
-	return r.runAgent(runHooks{}, reg, ref, task, inputPaths, outDir, keepProfile, timeoutSec, maxTurns, acceptUnsigned, intakeAnswers, allowVulnerableMCP, acceptUnscanned, knowledge, writeInVoice, sourceTokens, hostSignIns, destinations, reportDesign, model)
+	var began string
+	view, err := r.runAgent(runHooks{began: func(id string) { began = id }}, reg, ref, task, inputPaths, outDir, keepProfile, timeoutSec, maxTurns, acceptUnsigned, intakeAnswers, allowVulnerableMCP, acceptUnscanned, knowledge, writeInVoice, sourceTokens, hostSignIns, destinations, reportDesign, model)
+	if refused := refusedView(began, ref, err); refused != nil {
+		return refused, nil
+	}
+	return view, err
+}
+
+// refusedView is the result of a run that began and was refused before the
+// engine started, when its error names a reason: the page then says why, as
+// it does for a run with an envelope. nil for a run that never began, which
+// leaves its setup open, and for an error that names none.
+func refusedView(began, ref string, err error) *RunResultView {
+	if began == "" {
+		return nil
+	}
+	res := run.Refused(began, ref, err)
+	if res == nil {
+		return nil
+	}
+	return runResultView(res)
 }
 
 // runHooks are what a run Go starts on its own behalf (Main's) needs that a
@@ -1258,7 +1282,7 @@ func (r *RunAPI) runAgent(h runHooks, reg, ref, task string, inputPaths []string
 	}
 	view, err := r.runAgentBody(h, reg, ref, task, inputPaths, outDir, keepProfile, timeoutSec, maxTurns, acceptUnsigned, intakeAnswers, allowVulnerableMCP, acceptUnscanned, knowledge, writeInVoice, sourceTokens, hostSignIns, destinations, reportDesign, model)
 	if began != "" {
-		r.emitRunEnded(began, view, err)
+		r.emitRunEnded(began, ref, view, err)
 	}
 	return view, err
 }
@@ -1439,7 +1463,8 @@ func runResultView(res *run.Result) *RunResultView {
 		Decode:           res.Decode,
 		ExitClass:        res.ExitClass,
 		Stage:            res.Stage,
-		Reason:           res.Reason,
+		Reason:           res.Reason.Clean(),
+		IdleEndSeconds:   res.IdleEndSeconds,
 		SavedModel:       res.SavedModel,
 		Harness:          res.Harness,
 	}

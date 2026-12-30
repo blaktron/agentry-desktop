@@ -19,6 +19,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/blaktron/agentry-cli/pkg/runner/receipt"
 	"github.com/blaktron/agentry/pkg/managedsettings"
 	"github.com/blaktron/agentry/pkg/manifest"
 
@@ -200,6 +201,10 @@ type HostedRunView struct {
 	// named no class.
 	ExitClassMeaning string `json:"exitClassMeaning,omitempty"`
 	RetryLikelyHelps bool   `json:"retryLikelyHelps,omitempty"`
+	// Reason says why a failed run stopped, as its receipt names it, held to
+	// the CLI's closed words; absent when the receipt names none this app
+	// knows.
+	Reason *receipt.Reason `json:"reason,omitempty"`
 
 	// Turns and WallMS are the run's use as the person is told it; its
 	// tokens and their dollar cost stay with the registry, which settles
@@ -996,6 +1001,9 @@ func hostedRunView(r *hostedrun.Run, outDir string, got []hostedrun.Downloaded, 
 		}
 		if v.Outcome != hostedrun.OutcomeSucceeded && r.ExitClass != "" {
 			v.ExitClassMeaning, v.RetryLikelyHelps = exitClassWords(r.ExitClass, 0)
+		}
+		if v.Outcome != hostedrun.OutcomeSucceeded {
+			v.Reason = r.Receipt.Reason.Clean()
 		}
 	}
 	if r.FinishedAt != nil {

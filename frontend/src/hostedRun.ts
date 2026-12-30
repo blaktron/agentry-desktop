@@ -7,6 +7,7 @@
 // Pure, so the store (runs.ts) and its tests share one set of rules.
 import type * as app from "../bindings/github.com/blaktron/agentry-desktop/internal/app/models";
 import type { JobProgress, Tone } from "./jobProgress";
+import { reasonLine } from "./runReason";
 
 type View = app.HostedRunView;
 
@@ -30,6 +31,12 @@ export function hostedHeadline(v: View): string {
   if (v.status === "cancelled") return "Cancelled before it started.";
   const line = (v.outcomeLine || v.statusLine || "it did not finish").trim();
   return line.charAt(0).toUpperCase() + line.slice(1).replace(/\.?$/, ".");
+}
+
+/** Why a run In Agentry that failed stopped, from its receipt's reason
+ *  (ReasonText draws it); undefined for none, and for a run still going. */
+export function hostedReason(v: View): string | undefined {
+  return (lostTouch(v) || v.outcome === "succeeded" ? null : reasonLine(v.reason, "In Agentry")) ?? undefined;
 }
 
 /** The tone the registry's verdict is drawn in. */

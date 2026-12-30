@@ -1791,7 +1791,11 @@ g.go = { app: {
             env: [{ name: "GITHUB_API_URL", value: "https://api.github.com" }, { name: "GITHUB_TOOLSETS", value: "issues,pull_requests" }] },
           { id: "pypi:mcp-server-fetch@2025.4.7", tools: [], env: [] },
         ],
-        vulnerabilities: [], dataAccess: [], secretNames: ["GITHUB_TOKEN"], embeddedTools: [], refusal: "", vulnerabilityLine: "",
+        vulnerabilities: [
+          { ref: "npm:@modelcontextprotocol/server-github@2025.4.8", status: "not_affected", advisories: [], checkedAt: "2026-12-28T04:10:00Z", refuses: false },
+          { ref: "pypi:mcp-server-fetch@2025.4.7", status: "vulnerable", maxSeverity: "medium", rating: "medium", checkedAt: "2026-12-28T04:10:00Z", refuses: false,
+            advisories: [{ id: "GHSA-aaaa-bbbb-cccc", severity: "medium", rating: "medium", cvssScore: 5.3, refuses: false, summary: "", fixedIn: ["2025.6.1"] }] },
+        ], dataAccess: [], secretNames: ["GITHUB_TOKEN"], embeddedTools: [], refusal: "", vulnerabilityLine: "have no known high or critical advisories",
       }
       : { toolRows: [], servers: [], declaredServers: [], vulnerabilities: [], dataAccess: [], secretNames: [], embeddedTools: [], refusal: "", vulnerabilityLine: "" }),
     // pages.html#docker-<state> previews the container engine card in that
@@ -1885,8 +1889,8 @@ g.go = { app: {
     },
     RestartNow: async () => undefined,
     SetupStatus: async () => (window.location.hash === "#setup-custom-http"
-      ? { dockerOk: true, engine: engineFound("docker"), imagesReady: true, policyExists: true, policyPath: "~/.agentry/runner/policy.yaml", provider: "custom", model: "qwen3.8-flash", apiKeyEnv: "OPENAI_API_KEY", apiKeySource: "keyring", keysStored: ["custom"], baseUrl: "http://gpu-box.lan:8000/v1", timeoutSeconds: 900, maxTurns: 60 }
-      : { dockerOk: !window.location.hash.startsWith("#docker-") || /^#docker-(podman|trap|managed)$/.test(window.location.hash), engine: harnessEngineChoice === "podman" ? { ...engineFound("podman"), chosen: true, choice: "podman", summary: engineFound("podman").summary + ", your choice" } : engineFound((window.location.hash.match(/^#docker-(\w+)/) || [])[1] || "docker"), imagesReady: true, policyExists: true, policyPath: "~/.agentry/runner/policy.yaml", provider: "anthropic", model: "claude-sonnet-5-5", apiKeyEnv: "ANTHROPIC_API_KEY", apiKeySource: "keyring", keysStored: ["anthropic"], baseUrl: "", timeoutSeconds: 900, maxTurns: 60 }),
+      ? { dockerOk: true, engine: engineFound("docker"), imagesReady: true, policyExists: true, providerSetUp: true, policyPath: "~/.agentry/runner/policy.yaml", provider: "custom", model: "qwen3.8-flash", apiKeyEnv: "OPENAI_API_KEY", apiKeySource: "keyring", keysStored: ["custom"], baseUrl: "http://gpu-box.lan:8000/v1", timeoutSeconds: 900, maxTurns: 60 }
+      : { dockerOk: !window.location.hash.startsWith("#docker-") || /^#docker-(podman|trap|managed)$/.test(window.location.hash), engine: harnessEngineChoice === "podman" ? { ...engineFound("podman"), chosen: true, choice: "podman", summary: engineFound("podman").summary + ", your choice" } : engineFound((window.location.hash.match(/^#docker-(\w+)/) || [])[1] || "docker"), imagesReady: true, policyExists: true, providerSetUp: window.location.hash !== "#policy-defaults", policyPath: "~/.agentry/runner/policy.yaml", provider: "anthropic", model: "claude-sonnet-5-5", apiKeyEnv: "ANTHROPIC_API_KEY", apiKeySource: "keyring", keysStored: ["anthropic"], baseUrl: "", timeoutSeconds: 900, maxTurns: 60 }),
     // The CLI's sentence (setup.PlainHTTPWarning) for plain http off this
     // machine; "" for https and loopback.
     EndpointWarning: async (u: string) => {

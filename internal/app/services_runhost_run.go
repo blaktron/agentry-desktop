@@ -19,7 +19,7 @@ func (r *RunAPI) RunOnRunhost(name, reg, ref, task string, inputPaths []string, 
 	var began string
 	view, err := r.runOnRunhostBody(&began, name, reg, ref, task, inputPaths, outDir, timeoutSec, maxTurns, acceptUnsigned, intakeAnswers, acceptUnscanned, model)
 	if began != "" {
-		r.emitRunEnded(began, view, err)
+		r.emitRunEnded(began, ref, view, err)
 	}
 	return view, err
 }

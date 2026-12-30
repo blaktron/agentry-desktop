@@ -11,6 +11,7 @@ import { createPortal } from "react-dom";
 import { JobProgress, Tone, fmtClock } from "./jobProgress";
 import { progressTokens } from "./usage";
 import { Button } from "./primitives";
+import { ReasonText } from "./reasonText";
 import { RevealText } from "./reveal";
 import { bytesShare, bytesWords, type BytesProgress } from "./bytesProgress";
 import { ANNOUNCE_EVERY_MS, announceAfter, statusLine, type RunStatus } from "./runStatus";
@@ -49,12 +50,14 @@ function TimeBar({ elapsed, timeoutSeconds, label }: { elapsed: number; timeoutS
 /** A running flow shrunk to a card: its title, with the pulsing dot while it
  *  runs, what it shows of its progress, a line in the outcome's tone, and
  *  its actions. */
-export function CornerCard({ label, title, running, line, tone, children, actions }: {
+export function CornerCard({ label, title, running, line, reason, tone, children, actions }: {
   /** The card's accessible name. */
   label: string;
   title: React.ReactNode;
   running: boolean;
   line?: string;
+  /** Why the flow failed (ReasonText), beneath the line. */
+  reason?: string;
   tone?: Tone;
   children?: React.ReactNode;
   actions: React.ReactNode;
@@ -68,6 +71,7 @@ export function CornerCard({ label, title, running, line, tone, children, action
       </div>
       {children}
       {line && <p className={`small build-card-line${tone ? ` run-outcome-${tone}` : ""}`}><RevealText text={line} /></p>}
+      {reason && <p className="small build-card-line" data-run-reason><ReasonText text={reason} /></p>}
       <div className="row build-card-actions">{actions}</div>
     </aside>
   );

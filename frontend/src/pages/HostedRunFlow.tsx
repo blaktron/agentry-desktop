@@ -15,7 +15,7 @@ import { useState } from "react";
 import * as RunAPI from "../../bindings/github.com/blaktron/agentry-desktop/internal/app/runapi";
 import type * as app from "../../bindings/github.com/blaktron/agentry-desktop/internal/app/models";
 import { failureOf, hostedFailureInput, reportText } from "../failedRun";
-import { hostedActive, hostedHeadline, hostedProgress, hostedTone, lostTouch } from "../hostedRun";
+import { hostedActive, hostedHeadline, hostedProgress, hostedReason, hostedTone, lostTouch } from "../hostedRun";
 import { ProgressView } from "../progress";
 import {
   type RunSetup, backToHostedSetup, cancelHostedRun, dismissHostedRun, followHostedRunAgain, showHostedRun, useHostedRun,
@@ -91,6 +91,7 @@ export default function HostedRunFlow({ onBackToSetup, onRunAgain, onReport, ini
       stop={canCancel ? { label: "Cancel run", stopping: false, onStop: () => void cancelHostedRun() } : null}
       log={null}
       line={moving ? (r.cancelRequested ? "Cancel asked for." : "") : hostedHeadline(r)}
+      reason={moving ? undefined : hostedReason(r)}
       tone={moving ? "" : hostedTone(r)}
       error={moving ? s.note : null}
       outcome={lost ? (

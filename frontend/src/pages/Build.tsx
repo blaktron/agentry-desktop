@@ -47,7 +47,7 @@ import { DesktopLine } from "./BuildDesktop";
 import { BUILD_TAGLINE, BuildWays } from "./BuildWays";
 import { Button, Card, ErrorBox, Notice, PageHeader, Recap, Sev, Spinner, StepFoot, StepHeading, StepList, Textarea } from "../ui";
 import { KeyHelpList } from "../KeyHelp";
-import { advisoryWords } from "../advisory";
+import { serverCheck } from "../advisory";
 import { declaredKeys, optionalKeys, questionRequired, requiredKeys } from "../requiredKeys";
 import { isRemote, reachRow, REMOTE_CHECK, serverRef } from "../remoteServers";
 import { RevealText } from "../reveal";
@@ -121,31 +121,6 @@ function sentence(s: string): string {
 }
 
 const stepOf = (key: StepKey) => STEPS.findIndex((s) => s.key === key);
-
-// The registry's check of one server version in plain words. The status
-// "safe" is never shown as a word: it means no known advisories at a date.
-function checkSentence(c: mcpvuln.Status): { tone: "muted" | "high"; text: string } {
-  const at = c.checkedAt ? new Date(c.checkedAt) : null;
-  const when = at && !Number.isNaN(at.getTime()) ? ` as of ${at.toISOString().slice(0, 16).replace("T", " ")} UTC` : "";
-  switch (c.status) {
-    case "vulnerable": {
-      // Weighed at the gate's rating: a run refuses only an
-      // advisory the gate rates high or critical, so only that is "high".
-      const advs = c.advisories ?? [];
-      const n = advs.length;
-      const list = advs.map((a) => `${a.id} ${advisoryWords(a)}`).join(", ");
-      return { tone: c.refuses ? "high" : "muted", text: `${n} known ${n === 1 ? "advisory" : "advisories"}: ${list}.${c.refuses ? " A run of a release that declares it is refused, except in Unsafe Mode with your consent." : ""}` };
-    }
-    case "safe":
-      return { tone: "muted", text: `No known advisories${when}.` };
-    case "error":
-      return { tone: "muted", text: "The registry's last check of this version failed; it tries again on its next sweep." };
-    case "unknown":
-      return { tone: "muted", text: "No check on record yet. The registry checks this version once a submission declares it." };
-    default:
-      return { tone: "muted", text: `The registry did not answer${c.error ? ` (${c.error})` : ""}.` };
-  }
-}
 
 type PatchRow = (row: Partial<build.MCPServerRow>) => void;
 
@@ -267,11 +242,11 @@ function ServerChecks({ m, checks }: { m: build.Model; checks: Record<string, mc
       {rows.map((s, i) => {
         const c = checks[serverRef(s)];
         // A remote server has no package for the registry to look up.
-        const said = isRemote(s) ? { tone: "muted" as const, text: REMOTE_CHECK } : c ? checkSentence(c) : { tone: "muted" as const, text: "Asking the registry…" };
+        const said = isRemote(s) ? { tone: "muted" as const, text: REMOTE_CHECK } : c ? serverCheck(c) : { tone: "muted" as const, text: "Asking the registry…" };
         return (
           <div key={i} className="small" style={{ marginTop: 6 }}>
             <span className="mono"><RevealText text={serverRef(s)} /></span>
-            <div className={said.tone === "high" ? "sev-high" : "muted"} style={said.tone === "high" ? { color: "var(--color-sev-high)" } : undefined}>{said.text}</div>
+            <div className={said.tone === "high" ? "sev-high" : "muted"} style={said.tone === "high" ? { color: "var(--color-sev-high)" } : undefined}><RevealText text={said.text} /></div>
           </div>
         );
       })}

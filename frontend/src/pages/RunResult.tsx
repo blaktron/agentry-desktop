@@ -16,6 +16,7 @@ import { useEffect, useState } from "react";
 import * as RunAPI from "../../bindings/github.com/blaktron/agentry-desktop/internal/app/runapi";
 import * as app from "../../bindings/github.com/blaktron/agentry-desktop/internal/app/models";
 import { AgentMarkdown } from "../AgentMarkdown";
+import { ReasonText } from "../reasonText";
 import { RevealText, plainName } from "../reveal";
 import { Button, Card, ErrorBox, fmtBytes, shortDigest } from "../ui";
 import { localUseLine } from "../usage";
@@ -26,10 +27,12 @@ import { DeliverableItem, SentTo } from "./Deliverables";
 import { harnessName } from "../containerHarness";
 
 export function RunResultView({
-  runId, headline, tone, error, lead, resultJson, knowledge, decode, unsafeExec, ask, children,
+  runId, headline, reason, tone, error, lead, resultJson, knowledge, decode, unsafeExec, ask, children,
 }: {
   runId: string;
   headline: string;
+  /** Why it failed (ReasonText), beneath the headline. */
+  reason?: string;
   tone: "ok" | "bad" | "warn";
   error?: string;
   /** Drawn under the headline, before the result: a failed run's facts and
@@ -83,6 +86,7 @@ export function RunResultView({
   return (
     <div className="run-result-view">
       {lead ?? <h3 className={`run-outcome run-outcome-${tone}`}>{headline}</h3>}
+      {!lead && reason && <p data-run-reason><ReasonText text={reason} /></p>}
       {error && <ErrorBox error={error} />}
 
       {deliverables && (deliverables.files.length > 0 || deliverables.withheld > 0) && (

@@ -31,6 +31,7 @@ import (
 	"github.com/blaktron/agentry-cli/pkg/configdir"
 
 	"github.com/blaktron/agentry-cli/pkg/runhost"
+	"github.com/blaktron/agentry-cli/pkg/runner/receipt"
 )
 
 // Max is how many entries the history keeps; the oldest goes first.
@@ -96,6 +97,9 @@ type Entry struct {
 	// engine's result or the registry's record gave it, cut to MaxCause
 	// characters; "" for a run that did not fail.
 	Cause string `yaml:"cause,omitempty"`
+	// Reason says why a failed run stopped, in the CLI's closed words, as its
+	// receipt named it; nil when it named none.
+	Reason *receipt.Reason `yaml:"reason,omitempty"`
 	// Log is the path of the run's kept log (KeepLog), "" when none was
 	// kept. It is read only when it is the path this package would have
 	// given that id, so a hand-edited entry names no other file.
@@ -146,12 +150,14 @@ func (e Entry) valid() bool {
 }
 
 // normalized is e as Add keeps it: its folder clean, its cause cut to
-// MaxCause, and its log path only its own (withOwnLog).
+// MaxCause, its reason held to the CLI's closed words and the names a release
+// may declare, and its log path only its own (withOwnLog).
 func (e Entry) normalized() Entry {
 	if e.Folder != "" {
 		e.Folder = filepath.Clean(e.Folder)
 	}
 	e.Cause = cut(e.Cause, MaxCause)
+	e.Reason = e.Reason.Clean()
 	return e.withOwnLog()
 }
 

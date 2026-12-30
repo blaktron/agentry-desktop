@@ -1,13 +1,15 @@
 // What a run that did not finish shows, in the desktop's frame: the headline
-// names the exit class and what it means; the facts say what failed and
-// where, the cause (the runner's last error line, drawn as text) and where
-// the evidence is; the actions are Run again where the class says a retry
+// names the exit class and what it means; under it, why this run stopped,
+// where its reason has a sentence; the facts say what failed and where, the
+// cause (the runner's last error line, drawn as text) and where the evidence
+// is; the actions are Run again where the class says a retry
 // may help, Open folder or Open run, and Report, which opens Report bug
 // with the facts filled in. The same view serves a run on this computer and
 // a run In Agentry, live in its dialog and read back on its run page
 // (failedRun.ts has the facts).
 import type { ReactNode } from "react";
 import { type Failure, failureHeadline, retryLine } from "../failedRun";
+import { ReasonText } from "../reasonText";
 import { RevealText } from "../reveal";
 import { Button } from "../ui";
 
@@ -26,6 +28,7 @@ export function FailedRunView({ failure, runAgain, openFolder, openRun, report, 
   return (
     <section className="run-failure" aria-labelledby="run-failure-headline" data-run-failure={failure.className || "unknown"}>
       <h3 id="run-failure-headline" className="run-outcome run-outcome-bad">{failureHeadline(failure)}</h3>
+      {failure.reason && <p data-run-reason><ReasonText text={failure.reason} /></p>}
       {retry && <p className="small" data-run-failure-retry={failure.retryLikelyHelps ? "likely" : "unlikely"}>{retry}</p>}
       <dl className="run-failure-facts">
         <dt>What failed</dt>

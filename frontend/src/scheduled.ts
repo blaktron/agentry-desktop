@@ -399,6 +399,20 @@ export function offersSignedOut(runhost?: string | null): boolean {
   return !runhost;
 }
 
+/** Whether the schedule form asks for an output folder: only for a schedule
+ *  on this computer. This computer opens a runhost's runs into Run defaults'
+ *  output folder as it collects them, whatever the form said. */
+export function offersOutputFolder(runhost?: string | null): boolean {
+  return !runhost;
+}
+
+/** Where the runs of a schedule on the runhost named land: Run defaults'
+ *  saved output folder, or the default one where none is saved. */
+export function collectedFolderLine(runhost: string, saved?: string | null): string {
+  return `Each run collected from ${runhost} gets its own folder in ` +
+    (saved ? `${saved}, the Output folder in Settings → Runs.` : "~/Downloads/agentry-out. Settings → Runs → Output folder sets another.");
+}
+
 /** The sentence under the schedule form's repeat, for a schedule on this
  *  computer or on the runhost named. */
 export function schedulePlaceLine(runhost: string | null | undefined, signedOut: boolean): string {

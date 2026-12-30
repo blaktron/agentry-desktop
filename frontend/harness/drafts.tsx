@@ -96,7 +96,7 @@ g.go = { app: {
     StopBuild: async () => undefined,
     CreatorWeb: async () => ({ ready: true, provider: "Brave" }),
   },
-  RunAPI: { SetupStatus: async () => ({ dockerOk: true, dockerErr: "", imagesReady: true, policyExists: true, provider: "openai", model: "qwen3.8-flash-next" }) },
+  RunAPI: { SetupStatus: async () => ({ dockerOk: true, dockerErr: "", imagesReady: true, policyExists: true, providerSetUp: true, provider: "openai", model: "qwen3.8-flash-next" }) },
   SettingsAPI: { OpenUpgrade: async () => undefined },
   App: { ChooseFiles: async () => [], ChooseDirectory: async () => "", OpenExternal: async () => undefined },
 } };

@@ -14,9 +14,9 @@ the honest-posture rule, stated where the Knowledge panel's copy lives :: a pack
 # A value in someone else's vocabulary, not a claim of ours: the registry's
 # MCP vulnerability verdict is the string "safe" on the wire
 # (mcpinstall.VulnStatus), and this comment names it.
-the API's own status value, named not claimed :: Status is safe, vulnerable, error, unknown or unreachable
-the Build tab matching that status to reword it, so the word is never shown :: "safe" is never shown as a word: it means no known advisories at a date.
-the Build tab matching that status to reword it, so the word is never shown :: case "safe":
+the API's own status value, named not claimed :: Status is safe, vulnerable, error, unknown, unreachable or remote
+the one place that matches that status, to reword it, so the word is never shown :: "safe" is never shown as a word: it means no known advisories at a date.
+the one place that matches that status, to reword it, so the word is never shown :: case "safe":
 
 # A comment about shell quoting on the prereqs path — "safe to place in a
 # root shell" is about a username's characters, not about a QuickAgent.

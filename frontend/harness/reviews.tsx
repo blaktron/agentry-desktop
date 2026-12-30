@@ -71,7 +71,10 @@ const views: Record<string, object> = {
     reason: "It has no finding the gate weighs, so the gate would be expected to publish it." },
   "report-held": { ...base, outcome: "needs_review", outcomeWords: "held for review",
     reason: "Its worst finding (high) is past the policy's auto-publish threshold, so the gate would be expected to send it to review.",
-    rules: { ...base.rules, findings: [hiddenComment] },
+    rules: { ...base.rules, findings: [hiddenComment], servers: [
+      { ref: "npm:@modelcontextprotocol/server-github@2025.4.8", status: "safe", checkedAt: "2026-12-28T04:10:00Z" },
+      { ref: "pypi:mcp-server-fetch@2025.4.7", status: "unreachable", error: "registry answered 502" },
+    ] },
     aiReview: { ...base.aiReview, findings: [{ scanner: "S5/C1_injection", severity: "high", title: "Text that tries to steer the model or the review", file: "AGENT.md" }] },
     reading: { summary: "AI Review withheld AGENT.md, so its text was not read; the README describes release notes.", findings: [], notRead: [{ file: "AGENT.md", why: "AI Review withheld it" }],
       withheld: [{ file: "package/AGENT.md", why: "AI Review flagged it: instruction (score 3)" }] } },

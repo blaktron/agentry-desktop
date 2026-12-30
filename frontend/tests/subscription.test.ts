@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type * as app from "../bindings/github.com/blaktron/agentry-desktop/internal/app/models";
-import { changesPhrase, creditsPhrase, owedSentence, packBonus, packLabel, packPrice, tierLabel, topUpOffer } from "../src/subscription.ts";
+import { changesPhrase, creditsPhrase, creditsThisCycle, owedSentence, packBonus, packLabel, packPrice, tierLabel, topUpOffer } from "../src/subscription.ts";
 
 const view = (v: Record<string, unknown>) => v as unknown as app.SubscriptionView;
 
@@ -71,4 +71,26 @@ test("a suspended account is told what it owes and how the suspension ends", () 
   assert.match(owedSentence(1500), /owes 1,500 credits\./);
   assert.match(owedSentence(1), /owes 1 credit\./);
   assert.match(owedSentence(40), /The next credits to arrive pay what is owed first\./);
+});
+
+test("credits that outlast the month are named beside the month's, never counted against its allowance", () => {
+  const pro = (v: Record<string, unknown>) => view({ allowance: 1000, ...v });
+  assert.equal(creditsPhrase(pro({ balance: 1634, bought: 1250 })), "1,634 credits: 384 of this month's 1,000 and 1,250 bought");
+  assert.equal(creditsPhrase(pro({ balance: 1684, bought: 1250, earned: 50 })), "1,684 credits: 384 of this month's 1,000, 1,250 bought and 50 earned");
+  assert.equal(creditsPhrase(pro({ balance: 434, earned: 50 })), "434 credits: 384 of this month's 1,000 and 50 earned");
+  assert.equal(creditsPhrase(pro({ balance: 1250, bought: 1250 })), "1,250 credits: 0 of this month's 1,000 and 1,250 bought");
+  // A hold can leave less than was bought, and a grant can leave more than
+  // the month gives: neither reads "N of M" with N over M.
+  assert.equal(creditsPhrase(pro({ balance: 900, bought: 1250 })), "900 credits: 0 of this month's 1,000 and 900 bought");
+  assert.equal(creditsPhrase(pro({ balance: 2750, bought: 1250 })), "2,750 credits, 1,250 of them bought");
+  assert.equal(creditsPhrase(pro({ balance: 2800, bought: 1250, earned: 50 })), "2,800 credits, 1,250 of them bought and 50 earned");
+  assert.equal(creditsPhrase(view({ balance: 1338, allowance: 0, bought: 1250, promo: { state: "running", credits: 100 } })), "1,338 credits: 88 of the 100 promo credits and 1,250 bought");
+  // Neither part held, or nothing left: the plain form.
+  assert.equal(creditsPhrase(pro({ balance: 384, bought: 0 })), "384 of 1000 credits");
+  assert.equal(creditsPhrase(pro({ balance: -40, bought: 1250 })), "-40 of 1000 credits");
+});
+
+test("a line that goes on about the cycle says so only where the credits are all the cycle's", () => {
+  assert.equal(creditsThisCycle(view({ balance: 3960, allowance: 5000 })), "3960 of 5000 credits this cycle");
+  assert.equal(creditsThisCycle(view({ balance: 5250, allowance: 5000, bought: 1250 })), "5,250 credits: 4,000 of this month's 5,000 and 1,250 bought");
 });
