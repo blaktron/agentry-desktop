@@ -74,8 +74,8 @@ export class Status {
 
     /**
      * Status is safe, vulnerable, error, unknown, unreachable or remote (see
-     * mcpinstall.VulnStatus). The pages say it in a sentence, never as the
-     * word.
+     * mcpinstall.VulnStatus); a later registry sends not_affected for the
+     * first. The pages say it in a sentence, never as the word.
      */
     "status": string;
 

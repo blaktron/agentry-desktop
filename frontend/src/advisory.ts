@@ -28,6 +28,8 @@ const advisoryCount = (n: number) => `${n} known ${n === 1 ? "advisory" : "advis
 
 /** The registry's check of one server version, in the site's words. The status
  *  "safe" is never shown as a word: it means no known advisories at a date.
+ *  "not_affected" is the word a later registry sends for the same thing, and a
+ *  status not known here is never read as either.
  *  listed is for a page that draws the advisories itself. The text can carry
  *  a registry's own error, so it is drawn with RevealText. */
 export function serverCheck(c: ServerCheckLike, listed = false): { tone: "muted" | "high"; text: string } {
@@ -46,6 +48,7 @@ export function serverCheck(c: ServerCheckLike, listed = false): { tone: "muted"
         tone: c.refuses ? "high" : "muted",
         text: `${advisoryCount(advs.length)}: ${names}.${c.refuses ? " A run of a release that declares it is refused, except in Unsafe Mode with your consent." : ""}`,
       };
+    case "not_affected":
     case "safe":
       return { tone: "muted", text: `No known advisories${when}.` };
     case "error":

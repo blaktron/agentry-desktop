@@ -23,8 +23,10 @@ const ghsa = { id: "GHSA-1111-2222-3333", severity: "high", rating: "high", cvss
 const cve = { id: "CVE-2026-1", severity: "low", rating: "low" };
 
 test("no advisory reads as none known at a date", () => {
-  assert.deepEqual(serverCheck({ status: "safe", advisories: [], checkedAt: at }), { tone: "muted", text: "No known advisories as of 2026-09-25 11:13 UTC." });
-  assert.equal(serverCheck({ status: "safe" }).text, "No known advisories.");
+  for (const status of ["not_affected", "safe"]) {
+    assert.deepEqual(serverCheck({ status, advisories: [], checkedAt: at }), { tone: "muted", text: "No known advisories as of 2026-09-25 11:13 UTC." }, status);
+    assert.equal(serverCheck({ status }).text, "No known advisories.", status);
+  }
 });
 
 test("known advisories are counted and named, high only when a run refuses them", () => {
@@ -59,6 +61,11 @@ test("a remote server has no package to check", () => {
 });
 
 test("a status this app does not know is said to be one, and not shown", () => {
-  const said = serverCheck({ status: "trusted", checkedAt: at });
-  assert.equal(said.text, "The registry gave an answer this version of Agentry Desktop does not know.");
+  for (const status of ["trusted", "Safe", "not-affected", "constructor", ""]) {
+    for (const listed of [true, false]) {
+      const said = serverCheck({ status, advisories: [], checkedAt: at }, listed);
+      assert.equal(said.text, "The registry gave an answer this version of Agentry Desktop does not know.", status);
+      assert.doesNotMatch(said.text, /no known advisor/i);
+    }
+  }
 });
