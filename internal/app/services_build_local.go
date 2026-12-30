@@ -105,7 +105,6 @@ func localInstallConsentText(s *localinstall.Staged, prev *installed.Record, dir
 		Capabilities:           installed.Snapshot(m.Contract()),
 		NeedsCapabilityConfirm: true,
 		ServerReach:            install.ServerReach(m.Contract()),
-		ShipsSkills:            m.Capabilities.Skills,
 	}
 	if prev != nil {
 		d := installed.DiffCapabilities(prev.Capabilities, plan.Capabilities)
