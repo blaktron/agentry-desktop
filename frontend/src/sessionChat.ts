@@ -201,10 +201,39 @@ export const DURING_WORDS: Record<During, string> = {
   joined: "joined the turn",
 };
 
-/** endText is the end note's words: the session's own reason, or "out of
+/** END_WORDS say why a session ended, for each reason the engine gives. */
+export const END_WORDS: Record<string, string> = {
+  finished: "finished",
+  quit: "you ended it without a final result",
+  idle_timeout: "no message from you within its idle timeout",
+  wall_timeout: "it reached its time limit",
+  max_user_turns: "it reached its limit of messages from you",
+  tool_budget: "it reached its limit of tool calls",
+  cost_budget: "it reached its cost limit",
+  plan_limit: "your model plan's usage limit is reached",
+  org_policy: "your organization's policy at the model's vendor refused it",
+  out_of_credits: "out of credits",
+  harness_exit: "the harness stopped",
+  cancelled: "it was stopped",
+};
+
+// endWords is a reason in words, or "" for one END_WORDS does not hold.
+function endWords(reason: string, outOfCredits?: boolean): string {
+  if (outOfCredits) return END_WORDS.out_of_credits;
+  return Object.hasOwn(END_WORDS, reason) ? END_WORDS[reason] : "";
+}
+
+/** endText is the end note's words: why the session ended, or "out of
  * credits" where a minute the balance could not cover stopped it. */
 export function endText(reason: string, outOfCredits?: boolean): string {
-  return `Session ended: ${outOfCredits ? "out of credits" : reason}`;
+  const why = endWords(reason, outOfCredits);
+  return why ? `Session ended: ${why}` : "Session ended";
+}
+
+// endedPart is a status strip's end of a session, with why.
+function endedPart(reason: string, outOfCredits?: boolean): string {
+  const why = endWords(reason, outOfCredits);
+  return why ? `ended (${why})` : "ended";
 }
 
 /** clock reads an elapsed time as m:ss, or h:mm:ss past an hour. */
@@ -224,7 +253,7 @@ export function clock(ms: number): string {
 export function localStatusLine(ref: string, c: Pick<Chat, "turns" | "tools" | "tokens" | "cost" | "ended">, busy: boolean): string {
   return `${ref} · interactive · ${c.turns} turn${c.turns === 1 ? "" : "s"} · ${c.tools} tool call${c.tools === 1 ? "" : "s"}` +
     `${c.tokens > 0 ? ` · ${c.tokens.toLocaleString("en-US")} tokens` : ""}` +
-    `${c.cost > 0 ? ` · $${c.cost.toFixed(4)}` : ""}${busy ? " · thinking…" : ""}${c.ended ? ` · ended (${c.ended})` : ""}`;
+    `${c.cost > 0 ? ` · $${c.cost.toFixed(4)}` : ""}${busy ? " · thinking…" : ""}${c.ended ? ` · ${endedPart(c.ended)}` : ""}`;
 }
 
 /** hostedStatusLine is the strip under a hosted session: the
@@ -265,7 +294,7 @@ export function hostedStatusLine(a: {
     }
   }
   if (a.busy && !a.ended) parts.push("thinking…");
-  if (a.ended) parts.push(`ended (${a.outOfCredits ? "out of credits" : a.ended})`);
+  if (a.ended) parts.push(endedPart(a.ended, a.outOfCredits));
   return parts.join(" · ");
 }
 

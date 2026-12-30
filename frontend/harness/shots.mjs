@@ -1,6 +1,9 @@
 // Screenshots of the run surfaces from the design harness, light and dark.
-// It starts the harness itself, shoots each state into harness/shots/
-// (ignored by git), and stops it again.
+// It builds the harness in memory and shoots each state into harness/shots/
+// (ignored by git). Two runs over the same source write the same pictures,
+// but for the antialiasing of a few pixels on curves and rotated edges: the
+// pages see one fixed time, time zone and language, and nothing in them
+// moves.
 //
 //   cd frontend && node harness/shots.mjs
 //
@@ -11,16 +14,23 @@
 //   PLAYWRIGHT_MODULE=/path/to/node_modules/playwright/index.mjs \
 //     node harness/shots.mjs
 //
-// STATES limits the run to a comma-separated subset of the names below.
-import { spawn } from "node:child_process";
-import { mkdir } from "node:fs/promises";
+// STATES limits the run to a comma-separated subset of the names below, and
+// JOBS is how many pages are open at once (4 when unset).
+//
+// A state that fails is reported and the run goes on; the exit status is 1
+// when any failed.
+import { mkdir, readdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const outDir = path.join(here, "shots");
-const port = Number(process.env.HARNESS_PORT ?? 5199);
-const base = `http://localhost:${port}`;
+const jobs = Math.max(1, Number(process.env.JOBS) || 4);
+// An address no server answers: every file comes from the build in memory.
+// localhost, so the page is a secure context as the app's own is.
+const base = "http://harness.localhost";
+// The time every page believes it is, always.
+const NOW = new Date("2026-12-15T10:00:00Z");
 
 // The AI Review key's recommendation, word for word: spelled out here, not
 // imported, so a change to the app's sentence fails the states that show it.
@@ -103,10 +113,10 @@ const states = [
     wait: 300, expectSelector: "[data-recap-model]", expectText: ["the default (Sonnet)"] },
   { name: "runpanel-model-schedule-runhost", url: "/modals.html#runpanel-model-schedule", note: "a schedule on the runhost lab offers only the saved models lab holds: Default (Qwen)", locator: ".modal",
     click: '[data-run-on="lab"] input', wait: 300, expectText: ["Default (Qwen)", "Every run of the schedule on lab is on it"], expectNone: '[data-run-model] option[value="a1"], [data-signed-out]' },
-  { name: "runpanel-schedule-runhost", url: "/modals.html#runpanel-model-schedule", note: "a schedule on the runhost lab, on Review and start: no signed-out box, and the line says it runs on that server with nobody present", locator: ".modal",
+  { name: "runpanel-schedule-runhost", url: "/modals.html#runpanel-model-schedule", note: "a schedule on the runhost lab, on Review and start: no signed-out box, the line says it runs on that server with nobody present, and no output folder is asked for, only where its runs are collected", locator: ".modal",
     click: ['[data-run-on="lab"] input', '.run-step-foot button.primary', '.run-step-foot button.primary', '.run-step-foot button.primary'],
     type: [['.modal input:not([type=checkbox]):not([type=radio])', "yesterday"]], finallyClick: 'button:has-text("Next: Review and start")', wait: 300,
-    expectText: ["A schedule on lab runs this exact version, autonomous, on that server with nobody present"], expectNone: "[data-signed-out]" },
+    expectText: ["A schedule on lab runs this exact version, autonomous, on that server with nobody present", "Each run collected from lab gets its own folder in"], expectNone: '[data-signed-out], input[placeholder^="output folder"]' },
   { name: "runpanel-model-in-agentry", url: "/modals.html#runpanel-model", note: "In Agentry offers no Model list: a run there uses Agentry's own model access", locator: ".modal",
     click: 'input[name="run-mode"] >> nth=-1', wait: 300, expectNone: "[data-run-model]" },
   { name: "runpanel-in-agentry", url: "/modals.html#runpanel-hosted", note: "In Agentry chosen: the hold, the balance, the caps", expectNoText: "Its publisher earns" },
@@ -144,7 +154,7 @@ const states = [
   { name: "runpanel-source-review", url: "/modals.html#runpanel-source-review", note: "Review and start: the repository with its ref and the saved key it uses, the file's address with its query hidden, never a token", wait: 800, expectText: ["https://github.com/acme/payments, at v4.2.0, with the key saved for github.com", "https://advisories.example.com/GHSA-2026-0042.pdf?…, with no access token"], expectNoText: "sig=8f2c" },
   { name: "runpanel-source-hosted", url: "/modals.html#runpanel-source-hosted", note: "In Agentry chosen for a release given a repository with a key saved on this computer: Review says that key is sent to Agentry for this run alone.", wait: 800, expectText: "with the key saved on this computer for github.com, sent to Agentry for this run alone" },
   { name: "runpanel-host-where", url: "/modals.html#runpanel-host-where", note: "Before you start for a release that asks for a server: what to have ready names the address and the sign-in, and In Agentry is not offered, with why", wait: 800, expectText: ["The server for “The server to set up”, as user@host", "A run In Agentry is not offered for this QuickAgent: it works a server you name over SSH"] },
-  { name: "runpanel-site-where", url: "/modals.html#runpanel-site-where", note: "Before you start for a release with a browser: what to have ready names the site to test, and In Agentry is not offered, with why", wait: 800, expectText: ["The address of the site to test for “Which site should I test?”", "it drives a web browser, which no run In Agentry has yet", "browser: a web browser that can open the site you name for site and its subdomains"] },
+  { name: "runpanel-site-where", url: "/modals.html#runpanel-site-where", note: "Before you start for a release with a browser: what to have ready names the site to test, and the contract says what its browser may open", wait: 800, expectText: ["The address of the site to test for “Which site should I test?”", "browser: a web browser that can open the site you name for site and its subdomains"] },
   { name: "runpanel-site-details", url: "/modals.html#runpanel-site-details", note: "Details for a release with a browser: the site question is an address with no token field, and one with no scheme is held", wait: 800, expectText: ["Which site should I test? *", "This address is not a web address. It starts with https:// or http://."], expectNoText: "Access token for" },
   { name: "runpanel-site-review", url: "/modals.html#runpanel-site-review", note: "Review and start with the site answered: the address as given, nothing fetched", wait: 800, expectText: "https://staging.example.com" },
   { name: "runpanel-host-details", url: "/modals.html#runpanel-host-details", note: "Details for a release that asks for a server: the address field and this computer's recent hosts, nothing answered yet", wait: 800, expectText: ["The server to set up *", "Recent on this computer", "admin@web-01.example.net"], expectNoText: "Sign in with" },
@@ -161,6 +171,7 @@ const states = [
   { name: "runpanel-schedule-hosted-standard", url: "/modals.html#runpanel-schedule-hosted-standard", note: "the same on Standard: Later and Repeat are off, with the plan's sentence and the way up", expectText: ["Scheduling runs In Agentry is part of Pro, Business and Enterprise.", "On Standard, schedule it on this computer", "Credits and upgrade"], expectSelector: '[data-when-step] input[type="radio"][disabled]' },
   { name: "runpanel-schedule-hosted-gap", url: "/modals.html#runpanel-schedule-hosted-gap", note: "Schedule In Agentry refused secret-not-kept: the secret asked for here, kept, with no box to hold it for one run", click: '.run-step-foot button.primary:text-is("Schedule")', expectText: ["Secrets for this schedule", "Keep and schedule"], expectNone: 'text="Keep it for later runs"' },
   { name: "runpanel-schedule-windows", url: "/modals.html#runpanel-schedule-windows", note: "on Windows the signed-out box is off, with the reason", expectText: ["Docker Desktop stops when you sign out."], expectSelector: '[data-signed-out] input[type="checkbox"][disabled]' },
+  { name: "runpanel-step-review-share", url: "/modals.html#runpanel-step-review-share", note: "Review and start with an output folder on a network share, which holds Run, after another was picked and refused", click: "button:has-text('Choose…')", expectText: ["agentry-runs is a network share", "another-folder is a network share"] },
   { name: "runpanel-step-review-long", url: "/modals.html#runpanel-step-review-long", note: "Review and start with an intake prompt as long as binary-reverse-engineer's: the label wraps in its column and every value keeps a readable width", expectText: ["leave blank for a full pass", "none: its own instruction runs"], expectMinWidth: [".run-recap dd", 320] },
   // The author's guide: each step that reads it, and a
   // hostile guide that must render as text on the two steps it reaches.
@@ -192,9 +203,9 @@ const states = [
   // A release that ships a pack and requires one of the person's own:
   // the ask, the shipped pack, Next held.
   { name: "runpanel-step-knowledge-ships", url: "/modals.html#runpanel-step-knowledge-ships", note: "the Knowledge step of a release that ships pagerduty-docs and requires a pack of the person's own: its ask, its shipped pack, and Next held while none is ticked", click: ['button:has-text("Next:")'], expectText: "This release needs a knowledge pack of your own" },
-  { name: "install-target-host", url: "/modals.html#install-target-host", note: "the install review of a release that declares a target host: the contract's target hosts row in the CLI's consent words, and the consent names it", click: "button:has-text('Verify')", expectText: ["target hosts", "server: asks for a server when it runs, and can run any command on it as the account you sign in with", "Accept the declared target host."] },
-  { name: "install-browser", url: "/modals.html#install-browser", note: "the install review of a release that declares a browser: the contract's browser row in the CLI's consent words, naming the keys it may type, and the consent names it", click: "button:has-text('Verify')", expectText: ["a web browser that can open the site you name for site and its subdomains, and fonts.googleapis.com, fonts.gstatic.com; it can type SITE_USER, SITE_PASSWORD into the site's sign-in forms (it never sees them)", "Accept the declared browser."] },
-  { name: "install-ships-knowledge", url: "/modals.html#install-ships-knowledge", note: "the install review of a release that ships a pack: the contract's knowledge row with its size", click: "button:has-text('Verify')", expectText: "ships pagerduty-docs (4.2 MiB)" },
+  { name: "install-target-host", url: "/modals.html#install-target-host", note: "the install review of a release that declares a target host: the contract's target hosts row in the CLI's consent words, and the consent names it", click: "button:has-text('Verify')", expectText: ["target hosts", "server: asks for a server when it runs, and can run any command on it as the account you sign in with", "Accept what this release declares: a target host."] },
+  { name: "install-browser", url: "/modals.html#install-browser", note: "the install review of a release that declares a browser: the contract's browser row in the CLI's consent words, naming the keys it may type, and the consent names it", click: "button:has-text('Verify')", expectText: ["a web browser that can open the site you name for site and its subdomains, and fonts.googleapis.com, fonts.gstatic.com; it can type SITE_USER, SITE_PASSWORD into the site's sign-in forms (it never sees them)", "Accept what this release declares: a web browser."] },
+  { name: "install-ships-knowledge", url: "/modals.html#install-ships-knowledge", note: "the install review of a release that ships a pack: the contract's knowledge row with its size, and its skills", click: "button:has-text('Verify')", expectText: ["ships pagerduty-docs (4.2 MiB)", "the skills it ships"] },
   { name: "runpanel-local-finished-files", url: "/modals.html#runpanel-local-finished-files", note: "a local run given files, finished: the receipt's decode line under the result, ClamAV's and Hybrid Analysis's outcomes", click: ['button:text-is("Run")'], expectText: ["How your files were read and checked", "Hybrid Analysis (CrowdStrike), asked by SHA-256 alone and never sent a file"] },
   { name: "runpanel-local-finished-files-nokey", url: "/modals.html#runpanel-local-finished-files-nokey", note: "the same with no Hybrid Analysis key: the decode line says the risky file was not checked, no key, and nothing else warns", click: ['button:text-is("Run")'], expectText: ["How your files were read and checked", "1 not checked: no key"] },
   { name: "runpanel-knowledge-finished", url: "/modals.html#runpanel-knowledge-finished", note: "a local run with a pack attached, finished: the receipt's knowledge line under the result", click: ['button:text-is("Run")'], expectText: "Knowledge this run could search" },
@@ -220,6 +231,7 @@ const states = [
   { name: "knowledge-create-building-log", url: "/knowledge.html#create-building", note: "the build under way with its log opened, streaming", click: 'summary:has-text("Run log")', expectText: "decode: storage-guide.pdf" },
   { name: "knowledge-create-done", url: "/knowledge.html#create-done", note: "what the build made: pages, the key, what was not read, a dropped page, the tokens", expectText: "Made handbook: 48 pages" },
   { name: "knowledge-hosted-stopped-brief", url: "/knowledge.html#hosted-stopped-brief", note: "a brief-only build In Agentry stopped at its turn limit: Continue starts again from this brief, never documents", expectText: ["Stopped at its turn or cost limit.", "as it is now, with this brief, searching the web"] },
+  { name: "knowledge-create-nothing-new", url: "/knowledge.html#create-nothing-new", note: "documents added to a pack that held all of it already: no page written, with the Creator's note", expectText: ["Nothing new for handbook: 48 pages", "read 1 document and wrote no page", "Every claim in the storage guide"] },
   { name: "knowledge-create-stopped-brief", url: "/knowledge.html#create-stopped-brief", note: "a brief-only build stopped at its turn budget: continued with the same brief, never documents", expectText: ["Made espresso: 17 pages", "Add documents with the same brief continues it."] },
   { name: "knowledge-hosted-where", url: "/knowledge.html#hosted-where", note: "In Agentry beside this computer: the choice, and what it holds", expectText: "Step 3 of 4: Where" },
   { name: "knowledge-hosted-review", url: "/knowledge.html#hosted-review", note: "the review for a build In Agentry: where the documents go, the hold with the scan's credit inside it", expectText: "plus 1 credit to scan the pack" },
@@ -254,10 +266,11 @@ const states = [
   { name: "review-validate", url: "/reviews.html#validate", note: "Validate with a folder chosen: Review Your QuickAgents locally beside it, with what it does", click: 'button:text-is("Choose…")', expectText: ["Review Your QuickAgents locally", "the registry scans again at Submit", "PASSED"] },
   { name: "review-validate-nokey", url: "/reviews.html#validate-nokey", note: "the same without an AI Review key: the action says to add one, Validate unchanged", click: 'button:text-is("Choose…")', expectText: ["AI Review needs your own TypeSafe key", "Add your AI Review key", "PASSED"], expectNone: '.review-action button:text-is("Review Your QuickAgents locally")' },
   { name: "review-validate-clean", url: "/reviews.html#validate-clean", note: "a clean folder answered with null lists: PASSED and both scans clean, not the error page", click: 'button:text-is("Choose…")', expectText: ["PASSED", "Clean — no binaries, nested archives, or encoding problems.", "Review Your QuickAgents locally"], expectNone: 'text=stopped with an error' },
+  { name: "review-validate-scaffold", url: "/reviews.html#validate-scaffold", note: "a folder that still has a scaffold's lines: each with its place and what to do, over the stages that ran here and the ones only the registry runs", click: 'button:text-is("Choose…")', expectText: ["FAILED — 2 problems", "2 scaffold lines to replace before publishing", "LICENSE:1", "Ran here:", "S2 secrets"] },
   { name: "review-running", url: "/reviews.html#review-running", note: "a review under way: the stage, time against its limit, turns, tokens; its log folded; Stop the review and Run in the background", expectText: ["Reviewing a QuickAgent on this computer", "The Examiner is reading the QuickAgent", "6 of up to 60", "31,420 input", "Stop the review", "Run in the background"] },
   { name: "review-card", url: "/reviews.html#card-running", note: "the review shrunk to its corner card: the stage, the clock and turns, Stop and Open", expectText: ["Reviewing a QuickAgent here", "Stop", "Open"], expectNone: ".modal-backdrop" },
   { name: "review-report-published", url: "/reviews.html#report-published", note: "a report expecting published: the outcome under the registry's policy, the three kinds, what did not run, the notice", expectText: ["Expected at Submit: published", "The registry's rules, run here", "These rules found nothing.", "AI Review, asked as the pipeline asks it", "No question scored a finding.", "The Examiner's own reading", "What did not run here", "the registry's answer is the one that counts", "Submitting is never held by this review."] },
-  { name: "review-report-held", url: "/reviews.html#report-held", note: "a report expecting held for review: AI Review's injection finding, the rules' hidden comment with its file and line, a file AI Review withheld from the Examiner's model", expectText: ["Expected at Submit: held for review", "S5/C1_injection", "S3/html-comment", "AGENT.md:5", "Withheld from its model by AI Review", "package/AGENT.md"] },
+  { name: "review-report-held", url: "/reviews.html#report-held", note: "a report expecting held for review: AI Review's injection finding, the rules' hidden comment with its file and line, a file AI Review withheld from the Examiner's model", expectText: ["Expected at Submit: held for review", "S5/C1_injection", "S3/html-comment", "AGENT.md:5", "No known advisories as of 2026-12-28 04:10 UTC.", "The registry did not answer (registry answered 502).", "Withheld from its model by AI Review", "package/AGENT.md"], expectNoText: [": safe", "unreachable"] },
   { name: "review-report-hostile", url: "/reviews.html#report-hostile", note: "a report whose titles, excerpt, summary, detail and file names carry raw HTML, a script, an image, a javascript: link and a right-to-left override: all drawn as text, the override shown", expectText: ["<img src=x onerror=alert(2)>", "<script>alert(5)</script>", "U+202E", "U+200B", "recovered from a last message"], expectNone: ".modal img, .modal script, .modal iframe, .modal b[onclick], .modal a[href^=\"javascript\"]" },
   { name: "review-report-failed", url: "/reviews.html#report-failed", note: "the Examiner's run failed: the run's error, AI Review did not answer, not determined here, the rules' findings still shown", expectText: ["Expected at Submit: not determined here", "part of the report is missing", "It did not answer here", "There is no reading", "S3/html-comment"] },
   { name: "review-card-over", url: "/reviews.html#card-over", note: "the card once the review is over: the expected outcome in its line, Dismiss and Open", expectText: ["The review is over", "Expected at Submit: held for review", "Dismiss"], expectNone: ".modal-backdrop" },
@@ -280,6 +293,8 @@ const states = [
   { name: "run-stopped", url: "/runs.html#run-stopped", note: "a run stopped from its card: the card says so, with Dismiss and Open", expectText: ["the run is over", "You stopped the run. Its receipts are written as far as it got.", "Dismiss"], expectNone: ".modal-backdrop" },
   { name: "run-finished", url: "/runs.html#run-finished", note: "the run over: the result first, the files in its folder, Run details naming the operator policy; Back to the setup and Dismiss", expectText: ["Finished.", "INC-4821 began at 02:14 UTC", "Files in the run folder", "Back to the setup", "Dismiss"] },
   { name: "run-failed", url: "/runs.html#run-failed", note: "a run that ended with no result: Go's words and its log", expectText: ["The run did not finish.", "Cannot connect to the Docker daemon", "tool: read_input incident-channel.txt"] },
+  { name: "run-refused", url: "/runs.html#run-refused", note: "a run refused before it started: why, its commands drawn as code, the class, the cause and the log, and no folder or files", expectText: ["Failed (policy): refused by the operator policy", "This QuickAgent needs git and jq, which runs on this computer do not provide.", "it left no receipts", "tool: read_input incident-channel.txt"], expectSelector: "[data-run-reason] code", expectNoText: ["Files in the run folder", "exec-not-provided"] },
+  { name: "run-refused-card", url: "/runs.html#run-refused-card", note: "its card: the class, and why beneath it", expectText: ["the run is over", "Failed (policy).", "This QuickAgent needs git and jq, which runs on this computer do not provide.", "Dismiss", "Open"], expectSelector: "aside [data-run-reason] code", expectNone: ".modal-backdrop" },
   // The run page, opened from Home's Recent runs.
   { name: "runpage-deliverables", url: "/runs.html#runpage-deliverables", note: "the run page lists the files the run was for first, each with its copy, Open, View and Show in folder; a type no click opens says so; a withheld file is counted", locator: '[data-preview="runpage"]',
     expectText: ["Deliverables", "Weekly digest", "Copied to /home/chris/Documents/Agentry/pr-triage", "Numbers", "A .html file can be acted on by your system", "Its contents are not what its file type says", "One file the run's record names is not shown"],
@@ -294,7 +309,7 @@ const states = [
   { name: "runpage-hostile", url: "/runs.html#runpage-hostile", note: "the run page's result and files carrying raw HTML, a script, an image and a right-to-left override: all drawn as text (invariant 2)", locator: '[data-preview="runpage"]',
     expectText: "U+202E", expectNone: ".run-result-view img, .run-result-view script, .run-result-view iframe, .run-result-view b[onclick], .run-result-view a[href^='javascript']" },
   { name: "runpage-gone", url: "/runs.html#runpage-gone", note: "a run whose folder has gone: said, never looked for, with Remove from Recent runs", locator: '[data-preview="runpage"]',
-    expectText: ["It ended in an error (exit 3).", "no longer there", "does not look for", "Remove from Recent runs"], expectNoText: "Show in folder" },
+    expectText: ["Failed (exit 3).", "no longer there", "does not look for", "Remove from Recent runs"], expectNoText: "Show in folder" },
   { name: "runpage-gone-removed", url: "/runs.html#runpage-gone", note: "Remove from Recent runs drops the entry and goes back", locator: '[data-preview="runpage"]',
     click: 'button:has-text("Remove from Recent runs")', expectSelector: 'body[data-removed="1"][data-open="home"]' },
   { name: "runpage-draft", url: "/runs.html#runpage-draft", note: "a draft by the Drafter: its result view and Open in Build", locator: '[data-preview="runpage"]',
@@ -326,7 +341,8 @@ const states = [
   { name: "hosted-finished", url: "/runs.html#hosted-finished", note: "a run In Agentry over: the result first, the files in its folder, the star ask, Run details with the receipt's knowledge line; Back to the setup and Dismiss", expectText: ["Finished.", "INC-4821 began at 02:14 UTC", "Files in the run folder", "If this run helped, star demo1/incident-summarizer. Stars help other people find it.", "Star this QuickAgent", "Knowledge this run could search", "Back to the setup", "Dismiss"] },
   { name: "hosted-finished-starred", url: "/runs.html#hosted-finished", note: "the star ask answered: it says so in place of the ask", click: 'button:has-text("Star this QuickAgent")', expectText: "Starred demo1/incident-summarizer.", expectNoText: "If this run helped" },
   { name: "hosted-hostile", url: "/runs.html#hosted-hostile", note: "a run In Agentry whose result and files carry hostile markdown: no markup of its own, no image, no javascript: link, the hidden characters shown", expectText: "U+202E", expectNone: ".run-result-view img, .run-result-view script, .run-result-view iframe, .run-result-view b[onclick], .run-result-view a[href^='javascript']" },
-  { name: "hosted-failed", url: "/runs.html#hosted-failed", note: "a run In Agentry that failed, with no receipt kept: the registry's verdict line, and no star ask", expectText: ["The agent ran and failed", "Dismiss"], expectNoText: "If this run helped" },
+  { name: "hosted-refused", url: "/runs.html#hosted-refused", note: "a run In Agentry refused for one of its inputs: why, from its receipt's reason", expectText: ["The malware check found malware in an input, so the run did not start.", "Dismiss"], expectSelector: "[data-run-reason]", expectNoText: ["input-refused", "If this run helped"] },
+  { name: "hosted-failed", url: "/runs.html#hosted-failed", note: "a run In Agentry that failed, with no receipt kept: the registry's verdict line, and no star ask", expectText: ["Failed (agent-error).", "Dismiss"], expectNoText: "If this run helped" },
   { name: "hosted-lost", url: "/runs.html#hosted-lost", note: "the app lost touch with Agentry while the run was going: nothing downloaded, Follow it again", expectText: ["lost touch with Agentry while the run was still going", "Follow it again", "nothing was downloaded"] },
   { name: "hosted-card", url: "/runs.html#hosted-card", note: "a run In Agentry already in flight when the app started, attached as its card: time, credits, Cancel run and Open", expectText: ["Running demo1/incident-summarizer@1.2.0 In Agentry", "20 credits held", "Cancel run", "Open"], expectNone: ".modal-backdrop" },
   { name: "hosted-card-finished", url: "/runs.html#hosted-card-finished", note: "a run In Agentry that ended while its dialog was closed lands in its card: Finished, Dismiss and Open", expectText: ["the run is over", "Finished.", "Dismiss", "Open"], expectNone: ".modal-backdrop" },
@@ -338,6 +354,8 @@ const states = [
   { name: "chat-local-queued-edit", url: "/runs.html#chat-local-queued", note: "Edit takes the queued message back into the input, and nothing waits", click: ['[data-queued] button:has-text("Edit")'], expectNone: "[data-queued]", expectValue: ['input[aria-label="Message the agent"]', "Use the UTC times only."] },
   { name: "chat-local-steered", url: "/runs.html#chat-local-steered", note: "a queued message added to the turn in flight: drawn where it was sent, marked joined once the harness took it, and Stop turn beside Send", expectText: ["Use the UTC times only.", "joined the turn", "Stop turn", "End"], expectNone: "[data-queued]" },
   { name: "chat-local-ended", url: "/runs.html#chat-local-ended", note: "the engine ended the chat with its dialog closed: the store collected its result, and the card says how it ended", expectText: ["it is over", "Finished.", "Dismiss", "Open"], expectNone: ".modal-backdrop" },
+  { name: "chat-local-idle", url: "/runs.html#chat-local-idle", note: "the person's own Chat idle timeout closed the chat: said in a sentence, with no error box", expectSelector: 'h3.run-outcome-warn:has-text("Chat idle timeout")', expectText: ["Ended after 1 minute without a message from you (your Chat idle timeout).", "Dismiss"], expectNoText: ["session idle for more than", "Failed", "error"] },
+  { name: "chat-local-idle-card", url: "/runs.html#chat-local-idle-card", note: "its card says the same", expectSelector: 'aside:has-text("Chat idle timeout")', expectText: ["Ended after 1 minute without a message from you (your Chat idle timeout).", "Dismiss", "Open"], expectNoText: ["Failed"], expectNone: ".modal-backdrop" },
   { name: "chat-hosted", url: "/runs.html#chat-hosted", note: "a chat In Agentry: replayed from the host, a file added, a hostile agent reply as plain text (no markup, no link), the time-and-credits strip, the line that the transport is encrypted and messages are not stored", expectText: ["input added: /inputs/pager-export.csv", "interactive in Agentry · 2 turns · 1 tool call · 12:", "free minutes left 0 · 100 credits for time · idle closes in", "Transport encrypted by the user key, messages not stored"], expectNone: ".chat-pane script, .chat-pane b[onclick], .chat-pane a" },
   { name: "chat-hosted-working", url: "/runs.html#chat-hosted-working", note: "its card while the agent answers a message", expectText: ["Chat with demo1/incident-summarizer@1.2.0 In Agentry", "The QuickAgent is working · 2 turns", "Finish", "Open"], expectNone: ".modal-backdrop" },
   { name: "chat-hosted-waiting", url: "/runs.html#chat-hosted-waiting", note: "its card between turns", expectText: ["Waiting for you · 1 turn"], expectNone: ".modal-backdrop" },
@@ -347,10 +365,12 @@ const states = [
   { name: "knowledge-preview-empty", url: "/knowledge.html#preview-empty", note: "a pack with its index and no page, the list answered as null: the preview says no pages yet, never a blank window", expectText: "No pages yet" },
   { name: "render-fault", url: "/knowledge.html#render-fault", note: "a page that throws while rendering: what went wrong and Try again, under a sidebar that still works", expectText: "This page stopped with an error" },
   { name: "render-fault-recovered", url: "/knowledge.html#render-fault", note: "Try again after the fault clears: the page renders afresh", click: 'button:has-text("Try again")', locator: '[data-preview="knowledge"]', expectText: "Knowledge packs a run can search" },
-  { name: "agent-mcp-env", url: "/pages.html#agent-mcp-env", note: "the agent page's MCP tab: a declared server's plain env beneath its line, a server without env unchanged", locator: '[data-preview="agent"]', click: '[data-preview="agent"] button.tab:has-text("MCP servers")' },
+  { name: "agent-mcp-env", url: "/pages.html#agent-mcp-env", note: "the agent page's MCP tab: a declared server's plain env beneath its line, a server without env unchanged; each one's last check in words, never the registry's status word", locator: '[data-preview="agent"]', click: '[data-preview="agent"] button.tab:has-text("MCP servers")',
+    expectText: ["No known advisories as of 2026-12-28 04:10 UTC.", "1 known advisory as of 2026-12-28 04:10 UTC.", "GHSA-aaaa-bbbb-cccc", "fixed in 2025.6.1"], expectNoText: ["safe", "vulnerable"] },
   { name: "install-mcp-env", url: "/modals.html#install-mcp-env", note: "the install review: each declared server's pin, tools and plain env", click: "button:has-text('Verify')" },
   { name: "install-unscanned", url: "/modals.html#install-unscanned", note: "the install wizard's review of a release admitted without a scan: the mark and the consent", click: "button:has-text('Verify')" },
   { name: "agent-unscanned", url: "/pages.html#agent-unscanned", note: "the agent page's provenance tab: the unscanned badge and the mark on the card", locator: '[data-preview="agent"]', click: '[data-preview="agent"] button.tab:has-text("provenance")' },
+  { name: "agent-retired-key", url: "/pages.html#agent-retired-key", note: "the agent page's provenance tab for a release signed by a key the registry has since retired: verified, and the note beside it", locator: '[data-preview="agent"]', click: '[data-preview="agent"] button.tab:has-text("provenance")', expectText: ["DSSE-signed", "signed by a retired key (retired 2026-09-20)"] },
   { name: "agent-unscanned-report", url: "/pages.html#agent-unscanned", note: "the agent page's report tab: unscanned as its own verdict, never 'scanned, 0 findings'", locator: '[data-preview="agent"]', click: '[data-preview="agent"] button.tab:has-text("security report")' },
   // The agent page's one-click Install: the
   // four states of the one button, and the wizard behind its link.
@@ -468,7 +488,7 @@ const states = [
   { name: "settings-web-search-none", url: "/pages.html?settings=provider#search-none", note: "no search provider: a draft reads the registry and the pages it knows; Test key greyed", locator: '[data-preview="settings"] .card:has-text("Your own key for a web search service")', expectText: "No search provider chosen." },
   { name: "settings-web-search-env", url: "/pages.html?settings=provider#search-env", note: "the key from the variable the app was started with", locator: '[data-preview="settings"] .card:has-text("Your own key for a web search service")', expectText: "$BRAVE_API_KEY is set where this app was started" },
   { name: "settings-hybrid-key", url: "/pages.html?settings=provider", note: "Settings → Hybrid Analysis key: only fingerprints are sent, saved in the keychain, the value never shown, Test key and Forget", locator: '[data-preview="settings"] .card:has-text("Your own CrowdStrike Hybrid Analysis API key")', expectText: ["Only the fingerprints (SHA-256) of risky files are sent to Hybrid Analysis, never the files.", "Saved in this computer's keychain.", "Forget the saved key"] },
-  { name: "settings-hybrid-key-none", url: "/pages.html?settings=provider#hybrid-none", note: "no Hybrid Analysis key: nothing is looked up, ClamAV still checks every file; the link opens Hybrid Analysis's sign-up; Test key greyed", locator: '[data-preview="settings"] .card:has-text("Your own CrowdStrike Hybrid Analysis API key")', click: '[data-preview="settings"] .card:has-text("Your own CrowdStrike Hybrid Analysis API key") button:has-text("Get a free key")', expectText: ["Runs on this computer do not look files up on Hybrid Analysis; ClamAV still checks every file."], expectOpened: ["https://hybrid-analysis.com/signup"] },
+  { name: "settings-hybrid-key-none", url: "/pages.html?settings=provider#hybrid-none", note: "no Hybrid Analysis key: nothing is looked up, ClamAV still checks every file; the link opens Hybrid Analysis's sign-up; Test key greyed", locator: '[data-preview="settings"] .card:has-text("Your own CrowdStrike Hybrid Analysis API key")', click: '[data-preview="settings"] .card:has-text("Your own CrowdStrike Hybrid Analysis API key") button:has-text("Get a free key")', expectText: ["Runs on this computer do not look files up on Hybrid Analysis; ClamAV still checks what the malware check covers."], expectOpened: ["https://hybrid-analysis.com/signup"] },
   { name: "settings-hybrid-key-env", url: "/pages.html?settings=provider#hybrid-env", note: "the key from the variable the app was started with", locator: '[data-preview="settings"] .card:has-text("Your own CrowdStrike Hybrid Analysis API key")', expectText: "$HYBRID_API_KEY is set where this app was started" },
   { name: "settings-hybrid-key-refused", url: "/pages.html?settings=provider#hybrid-refused", note: "Test key: the service refused the key, in plain words, and which key was tried", locator: '[data-preview="settings"] .card:has-text("Your own CrowdStrike Hybrid Analysis API key")', click: '[data-preview="settings"] .card:has-text("Your own CrowdStrike Hybrid Analysis API key") button:has-text("Test key")', expectText: "Hybrid Analysis refused the key." },
   { name: "settings-web-search-refused", url: "/pages.html?settings=provider#search-refused", note: "Test key answered 401: Brave's refusal in plain words, and which key was tried", locator: '[data-preview="settings"] .card:has-text("Your own key for a web search service")', click: '[data-preview="settings"] .card:has-text("Your own key for a web search service") button:has-text("Test key")', expectText: "Brave refused the key (401)" },
@@ -497,17 +517,17 @@ const states = [
   { name: "meetings-settings-above-list", url: "/pages.html?meetings=on", note: "Meeting notes on: its Settings before the list of meetings, with Tell speakers apart on calls (off) beside the room's switch; a call told apart lists Zoom with 3 other speakers", locator: '[data-preview="meetings"]',
     expectText: ["Tell speakers apart on calls", "Tell speakers apart in meetings in the room", "Zoom, 3 other speakers", "In the room, 2 speakers"],
     expectOrder: ['[data-preview="meetings"] h3', ["Settings", "Meetings"]], expectSelector: '[data-preview="meetings"] [data-meeting-call-speakers]:not(:checked)' },
-  { name: "page-plugins", url: "/pages.html?meetings=on", note: "Plugins: a card each for Meeting notes, with its line, and Computer use; the sidebar lists both beneath Plugins", locator: '[data-preview="plugins"]',
-    expectText: ["Plugins", "Meeting notes", "On.", "Computer use"],
-    expectOrder: [['[data-preview="plugins"] .sidebar .nav-item', ["Home", "Agents", "Scheduled", "Build", "Library", "Plugins", "Meeting notes", "Computer use", "Settings"]],
+  { name: "page-plugins", url: "/pages.html?meetings=on", note: "Plugins: a card each for Meeting notes, with its line, and Your computer; the sidebar lists both beneath Plugins", locator: '[data-preview="plugins"]',
+    expectText: ["Plugins", "Meeting notes", "On.", "Your computer"],
+    expectOrder: [['[data-preview="plugins"] .sidebar .nav-item', ["Home", "Agents", "Scheduled", "Build", "Library", "Plugins", "Meeting notes", "Your computer", "Settings"]],
       ['[data-preview="plugins"] .sidebar .nav-item[aria-current="page"]', ["Plugins"]]] },
   { name: "page-plugins-open-meetings", url: "/pages.html?meetings=on", note: "the Meeting notes card opens its page", locator: '[data-preview="plugins"]',
     click: '[data-preview="plugins"] [data-plugin="meetings"] .settings-card-link', expectSelector: 'body[data-open="meetings"]' },
-  { name: "page-plugins-no-meetings", url: "/pages.html", note: "a copy that does not record meetings here: only Computer use beneath Plugins", locator: '[data-preview="plugins"] .sidebar',
-    expectOrder: [['[data-preview="plugins"] .sidebar .nav-item', ["Home", "Agents", "Scheduled", "Build", "Library", "Plugins", "Computer use", "Settings"]]] },
-  { name: "page-computer-use", url: "/pages.html", note: "Plugins → Computer use: the applications, computer use, the runs using the computer now and the runs that used it", locator: '[data-preview="computer"]',
-    expectText: ["Computer use", "Applications", "Using your computer now", "Runs that used your computer"],
-    expectOrder: [['[data-preview="computer"] .sidebar .nav-item.active', ["Plugins", "Computer use"]]] },
+  { name: "page-plugins-no-meetings", url: "/pages.html", note: "a copy that does not record meetings here: only Your computer beneath Plugins", locator: '[data-preview="plugins"] .sidebar',
+    expectOrder: [['[data-preview="plugins"] .sidebar .nav-item', ["Home", "Agents", "Scheduled", "Build", "Library", "Plugins", "Your computer", "Settings"]]] },
+  { name: "page-computer-use", url: "/pages.html", note: "Plugins → Your computer: the applications, computer use, the runs using the computer now and the runs that used it", locator: '[data-preview="computer"]',
+    expectText: ["Your computer", "Applications", "Computer use", "Using your computer now", "Runs that used your computer"],
+    expectOrder: [['[data-preview="computer"] .sidebar .nav-item.active', ["Plugins", "Your computer"]]] },
   { name: "page-agents", url: "/pages.html", note: "Agents: the persistent agents, each with its switch, Start, Configure and Reset, under the page's own title", locator: '[data-preview="agents"]',
     expectText: ["Agents", "Sandra"],
     expectOrder: [['[data-preview="agents"] .sidebar .nav-item[aria-current="page"]', ["Agents"]]] },
@@ -530,7 +550,7 @@ const states = [
   { name: "agents-page-calendar", url: "/pages.html", note: "the Assistant's Mail and calendar: a calendar feed's card by name, service and when its address was checked, and Add a calendar feed's name and masked address", locator: ".modal", click: ['[data-preview="agents"] .persistent-agent-card button:has-text("Configure")', '.modal .config-card-add:has-text("Add a calendar feed")'], expectText: ["Family (calendar feed)", "iCloud · checked", "Add a calendar feed", "A calendar feed is read only: Sandra reads the calendar", "Secret address in iCal format", "Read and keep the feed"], expectNoText: ["p42-caldav.icloud.com/"] },
   { name: "agents-page-calendar-rename", url: "/pages.html", note: "a calendar feed's menu: Rename and Remove, and Rename's field on the card", locator: ".modal", click: ['[data-preview="agents"] .persistent-agent-card button:has-text("Configure")', '.modal [aria-label="Family (calendar feed): options"]', 'text=Rename'], expectSelector: '.modal [aria-label="Rename Family"] input[aria-label="New name"]', expectText: ["Rename", "Cancel"] },
   { name: "agents-page-account", url: "/pages.html", note: "the Coding agent's Add an account: whose account first, its guidance, then the host, user, commit identity and token", locator: ".modal", click: ['[data-preview="agents"] .persistent-agent-card:has-text("Coding agent") button:has-text("Configure")', '.modal .config-card-add:has-text("Add an account")', '.modal label:has-text("Its own account")'], expectText: ["Whose account is it?", "Its own account (recommended)", "taking access away is removing a collaborator", "Commit email", "Keep the account"] },
-  { name: "agents-page-add-server", url: "/pages.html", note: "the Assistant's Add a server: its suggestions first, then a package or an address", locator: ".modal", click: ['[data-preview="agents"] .persistent-agent-card button:has-text("Configure")', '.modal .config-card-add:has-text("Add a server")'], expectText: ["Suggested for the Assistant", "Weather (Open-Meteo)", "Maps (OpenStreetMap)", "Add server"] },
+  { name: "agents-page-add-server", url: "/pages.html", note: "the Assistant's Add a server: its suggestions first, then a search of the servers that work, then one of your own", locator: ".modal", click: ['[data-preview="agents"] .persistent-agent-card button:has-text("Configure")', '.modal .config-card-add:has-text("Add a server")'], expectText: ["Suggested for the Assistant", "Weather (Open-Meteo)", "Maps (OpenStreetMap)", "Search servers that work", "Add directly…"] },
   { name: "persistent-agent-page", url: "/pages.html", note: "the Assistant's page: the chat from its transcript in a terminal's manner, the usage panel saying 'not reported' and 'unknown' for what the harness gave nothing, and its cards, with no Add card", locator: '[data-preview="persistent"]', expectText: ["Sandra", "Could you word a note", "Keep it short and friendly", "joined the turn", "1 tool call: fs_read", "Usage", "not reported", "unknown", "What it has", "Share folder", "Wikipedia"] },
   { name: "persistent-agent-subagent-runs-few", url: "/pages.html?subagentruns=4", note: "four subagent runs: the usage panel lists all four and offers no See more", locator: '[data-preview="persistent"] .agent-usage',
     expectText: ["Subagent runs", "running since", "did not run", "finished"], expectCount: ['[data-preview="persistent"] [data-subagent-runs] li', 4], expectNone: '[data-preview="persistent"] .agent-subagent-runs-more' },
@@ -575,7 +595,7 @@ const states = [
   // and by Back from Coding agent; and a save the keychain refuses.
   { name: "wizard-review-key", url: "/wizard.html#4", note: "the AI Review key step with no key, reached by Continue from Agents: the recommendation, the TypeSafe link, the field, Skip and Continue", locator: ".wizard", click: '.wizard-foot button:has-text("Continue")', expectText: ["Your AI Review key", KEY_RECOMMENDATION, "Get a key from TypeSafe", "No key saved. Drafting on this computer is off until you add one."], expectOrder: [".wizard-foot button", ["Back", "Skip", "Continue"]] },
   { name: "wizard-review-key-saved", url: "/wizard.html#6-saved", note: "the step with a key saved, reached by Back from Coding agent: saved, never shown, and no Skip", locator: ".wizard", click: '.wizard-foot button:has-text("Back")', expectText: ["Your AI Review key", "Saved in this computer's keychain."], expectOrder: [".wizard-foot button", ["Back", "Continue"]] },
-  { name: "wizard-review-key-refused", url: "/wizard.html#5-refused", note: "a save the keychain refuses: the reason shown, no key saved, Skip still offered", locator: ".wizard", fill: [['.wizard input[aria-label="Jev key"]', "tsk-example-not-a-key"]], click: '.wizard button:has-text("Save")', expectText: ["store the key in the OS keychain", "No key saved."], expectOrder: [".wizard-foot button", ["Back", "Skip", "Continue"]], expectValue: ['.wizard input[aria-label="Jev key"]', "tsk-example-not-a-key"] },
+  { name: "wizard-review-key-refused", url: "/wizard.html#5-refused", note: "a save the keychain refuses: the reason shown, no key saved, Skip still offered", locator: ".wizard", fill: [['.wizard input[aria-label="Jev key"]', "tsk-example-not-a-key"]], click: '.wizard button:has-text("Save")', expectText: ["Store the key in the OS keychain", "No key saved."], expectOrder: [".wizard-foot button", ["Back", "Skip", "Continue"]], expectValue: ['.wizard input[aria-label="Jev key"]', "tsk-example-not-a-key"] },
   { name: "wizard-review-key-saving", url: "/wizard.html#5-slow", note: "a save in flight: Back, Skip and Continue held until it answers, as the Runtime step holds its own while images pull", locator: ".wizard", fill: [['.wizard input[aria-label="Jev key"]', "tsk-example-not-a-key"]], click: '.wizard button:has-text("Save")', expectText: "Saving…", expectFootDisabled: true },
   // Every page under the shell and every step of the first-run wizard, so a
   // change to the token table is seen everywhere it
@@ -599,7 +619,7 @@ const states = [
     expectOrder: [
       ['[data-preview="home"] .sidebar .nav-item', ["Home", "Agents", "Scheduled", "Build", "Library", "Plugins", "Settings"]],
       ['[data-preview="home"] .sidebar .nav-item[aria-current="page"]', ["Home"]],
-      ['[data-preview="home"] .build-way-main', ["Recent runs", "Installed QuickAgents", "Profile", "Run defaults"]],
+      ['[data-preview="home"] .build-way-main', ["Sandra", "Deliverables", "Recent runs", "Installed QuickAgents", "Profile", "Run defaults"]],
     ] },
   // Recent runs: this computer's history merged with the account's runs In
   // Agentry, newest first, the built-ins' jobs included.
@@ -618,12 +638,12 @@ const states = [
     click: '[data-preview="home"] [data-run-row="0192a3b4"] button', expectSelector: 'body[data-open="run:local/0192a3b4"]' },
   { name: "page-home-runs-hosted", url: "/pages.html", note: "a run In Agentry's row opens the run page from the registry", locator: '[data-preview="home"]',
     click: '[data-preview="home"] [data-run-row="0199b2c4-6f1a-7c31-9a55-2f0f7f0b1d42"] button', expectSelector: 'body[data-open="run:hosted/0199b2c4-6f1a-7c31-9a55-2f0f7f0b1d42"]' },
-  { name: "page-home-deliverables", url: "/pages.html", note: "Home's Deliverables card, first: five runs ran and three left files (two PDFs and a page), so three icons, each with the QuickAgent and the day under it, no file name and no button but Open folder", locator: '[data-preview="home"] [data-home-card="deliverables"]',
-    expectText: ["Deliverables", "pr-triage", "site-checker", "incident-summarizer", "Open folder"], expectNoText: ["weekly-digest", "page.html", "summary.pdf", "View", "Show in folder", "Open Deliverables folder", "On this computer"],
+  { name: "page-home-deliverables", url: "/pages.html", note: "Home's Deliverables card, first: five runs ran and three left files (two PDFs and a page), so three icons, each with the QuickAgent and the day under it, its file name for a screen reader alone and no button but Open folder", locator: '[data-preview="home"] [data-home-card="deliverables"]',
+    expectText: ["Deliverables", "pr-triage", "site-checker", "incident-summarizer", "Open folder"], expectSelector: '[data-preview="home"] [data-home-card="deliverables"] [data-deliverable="reports/weekly-digest.pdf"] > .sr-only:has-text("weekly-digest.pdf")', expectNoText: ["View", "Show in folder", "Open Deliverables folder", "On this computer"],
     expectCount: ['[data-preview="home"] [data-home-card="deliverables"] [data-deliverable]', 3], expectNoHScroll: '[data-preview="home"] [data-home-card="deliverables"], [data-preview="home"] [data-home-card="deliverables"] *',
-    expectOrder: [['[data-preview="home"] [data-home-card] .build-way-title', ["Deliverables", "Recent runs", "Installed QuickAgents", "Profile", "Run defaults"]]]  },
+    expectOrder: [['[data-preview="home"] [data-home-card] .build-way-title', ["Sandra", "Deliverables", "Recent runs", "Installed QuickAgents", "Profile", "Run defaults"]]]  },
   { name: "page-home-deliverables-names", url: "/pages.html", note: "each icon's accessible name says the file, the agent and the day, and its tooltip is the file name alone", locator: '[data-preview="home"] [data-home-card="deliverables"]',
-    expectSelector: ['[data-preview="home"] [data-home-card="deliverables"] button[data-deliverable="reports/weekly-digest.pdf"][title="weekly-digest.pdf"][aria-label^="weekly-digest.pdf, from pr-triage, "]', '[data-preview="home"] [data-home-card="deliverables"] button[data-deliverable="reports/page.html"][data-deliverable-kind="html"][data-deliverable-open][aria-label$="Opens in your system\'s app."]'] },
+    expectSelector: ['[data-preview="home"] [data-home-card="deliverables"] button[data-deliverable="reports/weekly-digest.pdf"][title="weekly-digest.pdf"]:has-text("weekly-digest.pdf"):has-text("from pr-triage")', '[data-preview="home"] [data-home-card="deliverables"] button[data-deliverable="reports/page.html"][data-deliverable-kind="html"][data-deliverable-open][aria-describedby]'] },
   { name: "page-home-deliverables-open", url: "/pages.html", note: "a click on a PDF asks Go to open that run's file", locator: '[data-preview="home"]',
     click: '[data-preview="home"] [data-home-card="deliverables"] [data-deliverable="reports/weekly-digest.pdf"]', expectSelector: 'body[data-opened="0192a3b4:reports/weekly-digest.pdf"]' },
   { name: "page-home-deliverables-open-html", url: "/pages.html", note: "a click on a web page asks Go to open it too, and nothing is shown in a folder", locator: '[data-preview="home"]',
@@ -653,7 +673,7 @@ const states = [
   { name: "page-home-deliverables-empty", url: "/pages.html#home-deliverables-empty", note: "no deliverable yet: the card says what will show there", locator: '[data-preview="home"] [data-home-card="deliverables"]', expectText: "Nothing yet. The files a run was for are listed here, newest first.", expectNoText: ["Reading deliverables"] },
   { name: "page-home-deliverables-off", url: "/pages.html#home-deliverables-off", note: "the switch is off: the card says where it is, and offers no folder button", locator: '[data-preview="home"] [data-home-card="deliverables"]', expectText: "Deliverables are off.", expectNoText: ["Open folder"] },
   { name: "page-home-deliverables-hostile", url: "/pages.html#home-deliverables-hostile", note: "a QuickAgent name carrying markup and a right-to-left override, a name of 160 characters and an unbroken agent name: drawn as text, the override revealed, the layout held", width: 900, locator: '[data-preview="home"] [data-home-card="deliverables"]',
-    expectText: ["<img src=x onerror=alert(1)>", "U+202E"], expectSelector: '[data-preview="home"] [data-home-card="deliverables"] [aria-label*="from Q3 _gnp.exe"]', expectNone: '[data-preview="home"] [data-home-card="deliverables"] script, [data-preview="home"] [data-home-card="deliverables"] img, [data-preview="home"] [data-home-card="deliverables"] [aria-label*="\\202e"]', expectNoHScroll: '[data-preview="home"] [data-home-card="deliverables"], [data-preview="home"] [data-home-card="deliverables"] *' },
+    expectText: ["<img src=x onerror=alert(1)>", "U+202E"], expectSelector: '[data-preview="home"] [data-home-card="deliverables"] [data-deliverable]:has-text("Q3 U+202Egnp.exe")', expectNone: '[data-preview="home"] [data-home-card="deliverables"] script, [data-preview="home"] [data-home-card="deliverables"] img, [data-preview="home"] [data-home-card="deliverables"] [aria-label*="\\202e"]', expectNoHScroll: '[data-preview="home"] [data-home-card="deliverables"], [data-preview="home"] [data-home-card="deliverables"] *' },
   { name: "page-home-runs-empty", url: "/pages.html#home-runs-empty", note: "no run yet: the card says what will show there", locator: '[data-preview="home"] [data-home-card="recent-runs"]', expectText: "No runs yet." },
   { name: "page-home-runs-off", url: "/pages.html?active=anon#home-runs-off", note: "Remember recent runs off, signed out: nothing is kept, and the card says where the switch is", locator: '[data-preview="home"] [data-home-card="recent-runs"]', expectText: "Remember recent runs is off in Settings → Runs." },
   { name: "page-home-runs-card", url: "/pages.html", note: "a press on the Recent runs card outside a row opens Run defaults' Recent runs", locator: '[data-preview="home"]', click: '[data-preview="home"] [data-home-card="recent-runs"] .build-way-title', expectSelector: 'body[data-open="run-history"]' },
@@ -662,16 +682,16 @@ const states = [
   { name: "page-home-open-agent", url: "/pages.html", note: "a name on the Installed card opens its page, from the registry it was installed from", locator: '[data-preview="home"]', click: '[data-preview="home"] [data-home-card="installed"] .home-card-list button:has-text("demo1/incident-summarizer")', expectSelector: 'body[data-open="agent:https://secureagentry.net/demo1/incident-summarizer"]' },
   { name: "page-home-open-local", url: "/pages.html", note: "a QuickAgent installed from a folder has no page: its name opens the Library", locator: '[data-preview="home"]', click: '[data-preview="home"] [data-home-card="installed"] .home-card-list button:has-text("me/csv-quality-check")', expectSelector: 'body[data-open="library"]' },
   { name: "page-home-open-card", url: "/pages.html", note: "a press anywhere on the Run defaults card opens Settings → Runs", locator: '[data-preview="home"]', click: '[data-preview="home"] [data-home-card="run-defaults"] .build-way', expectSelector: 'body[data-open="run-defaults"]' },
-  { name: "page-home-signed-out", url: "/pages.html?active=anon", note: "signed out: no greeting, and the Profile card is a Sign in card", locator: '[data-preview="home"]', expectText: ["Sign in to agentry:8080", "Your recent runs, what is installed on this computer", "4 QuickAgents on this computer.", "me/csv-quality-check", "On this computer", "15 minutes"], expectNoText: ["Hello,", "Reading your profile"],
-    expectOrder: [['[data-preview="home"] .build-way-main', ["Recent runs", "Installed QuickAgents", "Sign in", "Run defaults"]]] },
+  { name: "page-home-signed-out", url: "/pages.html?active=anon", note: "signed out: no greeting, and the Profile card is a Sign in card", locator: '[data-preview="home"]', expectText: ["Sign in to agentry:8080", "Where to start, and what your runs have made.", "4 QuickAgents on this computer.", "me/csv-quality-check", "On this computer", "15 minutes"], expectNoText: ["Hello,", "Reading your profile"],
+    expectOrder: [['[data-preview="home"] .build-way-main', ["Sandra", "Deliverables", "Recent runs", "Installed QuickAgents", "Sign in", "Run defaults"]]] },
   { name: "page-home-hidden", url: "/pages.html#home-hidden", note: "a card hidden in the layout is not drawn; the others keep their order", locator: '[data-preview="home"]',
     expectOrder: [['[data-preview="home"] .build-way-main', ["Sandra", "Deliverables", "Recent runs", "Profile", "Run defaults"]]] },
   { name: "page-home-newer", url: "/pages.html#home-newer", note: "a layout a newer Agentry Desktop arranged: the default cards, and a line that it is kept", locator: '[data-preview="home"]', expectText: "Home was arranged by a newer Agentry Desktop.",
-    expectOrder: [['[data-preview="home"] .build-way-main', ["Recent runs", "Installed QuickAgents", "Profile", "Run defaults"]]] },
-  { name: "page-home-broken", url: "/pages.html#home-broken", note: "a layout that cannot be read: the default cards, and the reason", locator: '[data-preview="home"]', expectText: "Home's layout could not be read, so the default cards are shown",
-    expectOrder: [['[data-preview="home"] .build-way-main', ["Recent runs", "Installed QuickAgents", "Profile", "Run defaults"]]] },
+    expectOrder: [['[data-preview="home"] .build-way-main', ["Sandra", "Deliverables", "Recent runs", "Installed QuickAgents", "Profile", "Run defaults"]]] },
+  { name: "page-home-broken", url: "/pages.html#home-broken", note: "a layout that cannot be read: the cards a first start has, and the reason", locator: '[data-preview="home"]', expectText: "Home's layout could not be read, so the starting cards are shown",
+    expectOrder: [['[data-preview="home"] .build-way-main', ["Get started", "Run a QuickAgent", "Draft a QuickAgent", "Create knowledge", "Setup", "Sandra", "Recent runs", "Deliverables", "Learn", "Knowledge packs", "Writing Voice", "Persistent agent"]]] },
   { name: "page-home-unreadable", url: "/pages.html#home-unreadable", note: "a layout this app cannot decode: the default cards, and a line that the file is left as it is", locator: '[data-preview="home"]', expectText: "Home arrangement cannot be read by this Agentry Desktop",
-    expectOrder: [['[data-preview="home"] .build-way-main', ["Recent runs", "Installed QuickAgents", "Profile", "Run defaults"]]] },
+    expectOrder: [['[data-preview="home"] .build-way-main', ["Sandra", "Deliverables", "Recent runs", "Installed QuickAgents", "Profile", "Run defaults"]]] },
   { name: "page-home-strict-scheduled", url: "/pages.html#home-strict-scheduled", note: "Home with the Scheduled card still starts nothing: the card's one read (HomeCard) is the only binding added, and no other is called", locator: '[data-preview="home"]', wait: 1500, expectText: ["2 schedules on this computer.", "Morning digest"], expectNone: "body[data-unexpected]" },
   { name: "page-home-strict", url: "/pages.html#home-strict", note: "Home starts nothing on load: every binding but the reads it makes throws, and none is called", locator: '[data-preview="home"]', wait: 1500, expectText: ["4 QuickAgents on this computer.", "Standard", "15 minutes"], expectNone: "body[data-unexpected]" },
   { name: "page-home-start-local", url: "/pages.html#home-start-local", note: "a new person whose runs go to this computer: Get started with what is left, the seven shortcuts, Recent runs, Deliverables, Learn and Knowledge packs", locator: '[data-preview="home"]', wait: 800,
@@ -751,7 +771,7 @@ const states = [
     expectText: "Unpinned from Home.", expectSelector: '[data-preview="scheduled"] [data-menu-item="pin-home"]' },
   { name: "page-home-scheduled", url: "/pages.html#home-scheduled", note: "Home's Scheduled card (Large): October's mini calendar with what ran, failed, was missed and is due, and the next three occurrences", locator: '[data-preview="home"] [data-home-card="scheduled"]',
     expectText: ["Scheduled", "October 2026", "2 schedules on this computer.", "Next", "Morning digest"],
-    expectOrder: [['[data-preview="home"] .build-way-main', ["Recent runs", "Installed QuickAgents", "Profile", "Run defaults", "Scheduled"]], ['[data-preview="home"] [data-scheduled-next] li .small:first-child', ["Sat 10 Oct, 09:00", "Sun 11 Oct, 09:00", "Mon 12 Oct, 09:00"]]],
+    expectOrder: [['[data-preview="home"] .build-way-main', ["Sandra", "Deliverables", "Recent runs", "Installed QuickAgents", "Profile", "Run defaults", "Scheduled"]], ['[data-preview="home"] [data-scheduled-next] li .small:first-child', ["Sat, Oct 10, 09:00", "Sun, Oct 11, 09:00", "Mon, Oct 12, 09:00"]]],
     expectSelector: '[data-preview="home"] [data-home-card="scheduled"] [data-month-grid="mini"] .cal-dot.tone-bad' },
   // Home's grid: a card dragged onto another takes its place, a corner
   // dragged snaps the card's size, and both handles take the arrow keys.
@@ -958,7 +978,7 @@ const states = [
   { name: "page-build-summary-saved", url: "/pages.html#build-summary", note: "after Save: written with no file dialog to a new folder named for it under the default output folder", locator: '[data-preview="build"]', click: '[data-preview="build"] .build-summary button:text-is("Save")', expectText: ["Saved to /home/me/Downloads/agentry-out/incident-summarizer", "Save writes it to /home/me/Downloads/agentry-out/incident-summarizer"] },
   { name: "page-build-summary-installed", url: "/pages.html#build-summary", note: "after Install: written to the default output folder with no file dialog, then laid down on this computer, local and unsigned, with the way to the Library", locator: '[data-preview="build"]', click: '[data-preview="build"] .build-summary button:text-is("Install")', expectText: ["installed demo1/incident-summarizer@0.1.0 on this computer — local and unsigned", "No registry holds it and nothing was submitted.", "Open Library", "Save writes it to /home/me/Downloads/agentry-out/incident-summarizer"] },
   { name: "page-build-summary-submitted", url: "/pages.html#build-summary", note: "after Submit: written to the default output folder with no file dialog, then published, and public", locator: '[data-preview="build"]', click: '[data-preview="build"] .build-summary button:text-is("Submit")', expectText: ["published demo1/incident-summarizer@0.1.0", "It is public.", "Save writes it to /home/me/Downloads/agentry-out/incident-summarizer"] },
-  { name: "page-build-summary-private", url: "/pages.html#build-summary-private", note: "after Submit to an agent that exists private: it stays private, why, and the way to its settings on the site", locator: '[data-preview="build"]', click: '[data-preview="build"] .build-summary button:text-is("Submit")', expectText: ["it stays private: making a QuickAgent public is its namespace administrators' act", "Its settings on the site"] },
+  { name: "page-build-summary-private", url: "/pages.html#build-summary-private", note: "after Submit to an agent that exists private: it stays private, why, and the way to its settings on the site", locator: '[data-preview="build"]', click: '[data-preview="build"] .build-summary button:text-is("Submit")', expectText: ["it stays private: making it public is a step of its own", "Its settings on the site"] },
   { name: "page-build-landed", url: "/pages.html#build-landed", note: "a draft that landed while the tab was away, opened as Build mounts: the draft stays in the form though the fresh form's NewModel answers after it", locator: '[data-preview="build"]', expectText: ["csv-quality-check"], expectNone: '[data-preview="build"] .build-summary:has-text("no name yet")' },
   { name: "page-build-summary-drafted", url: "/pages.html#build-summary-drafted", note: "a draft landed on the summary: AI Review's check in one line, the host the description did not name marked, no Drafter's notes or counts", locator: '[data-preview="build"]', expectText: ["flagged something the release check looks for", "It reaches hosts your description did not name", "your description did not name it", "csv-quality-check"], expectNone: '[data-preview="build"] .build-drafted-notes, [data-preview="build"] .build-summary ul[aria-label="Keys"], [data-preview="build"] .build-summary ul[aria-label="MCP servers"]' },
   { name: "page-build-summary-hostile", url: "/pages.html#build-summary-hostile", note: "a hostile overview, key help and host on the summary: no markup of its own, no image, no javascript: link, the override shown", locator: '[data-preview="build"]', expectText: ["U+202E", "<img src=x onerror=alert(1)>"], expectNone: '[data-preview="build"] .build-summary img, [data-preview="build"] .build-summary script, [data-preview="build"] .build-summary b[onclick], [data-preview="build"] .build-summary a[href^="javascript"]' },
@@ -1006,8 +1026,8 @@ const states = [
     expectText: ["Your first version", "In review", "AI Review is reading this version. It goes live when it passes, and this page updates itself.", "Your voice is not live yet", "Delete voice"], expectNoText: ["Restore previous", "Flagged"] },
   { name: "page-voice-cloud-dialog", url: "/pages.html", click: ['[data-preview="voice"] button.build-way-main:has-text("Cloud Voice")', '[data-preview="voice"] .voice-cloud-ai button:has-text("Edit with AI")', '[data-preview="voice"] .modal button:has-text("Choose files")'], note: "Edit with AI In Agentry: what should change, two samples from the native picker with the upload limits, the price and that it waits for AI Review, Start held until the note is written", locator: '[data-preview="voice"]',
     expectText: ["What should change?", "Add writing samples (optional)", "/home/me/writing/launch-email.md", "at most 20 files, 10 MB together", "It costs 20 credits, AI Review included.", "It rewrites your newest version", "waits for AI Review"], expectNoText: ["Free, on this computer"] },
-  { name: "page-voice-cloud-running", url: "/pages.html#voice-none", click: ['[data-preview="voice"] button.build-way-main:has-text("Cloud Voice")', '[data-preview="voice"] .voice-cloud-ai button:has-text("Write with AI")', '[data-preview="voice"] .modal button:has-text("Choose files")', '[data-preview="voice"] .modal button:text-is("Start")'], note: "a Write with AI run In Agentry started: its status, Cancel run, and Close, since the page keeps following it", locator: '[data-preview="voice"]',
-    expectText: ["The Voice Writer is running In Agentry", "Queued: waiting for a sandbox host.", "Cancel run", "You can close this"] },
+  { name: "page-voice-cloud-running", url: "/pages.html#voice-none", click: ['[data-preview="voice"] button.build-way-main:has-text("Cloud Voice")', '[data-preview="voice"] .voice-cloud-ai button:has-text("Write with AI")', '[data-preview="voice"] .modal button:has-text("Choose files")', '[data-preview="voice"] .modal button:text-is("Start")'], note: "a Write with AI run In Agentry started: its status, Cancel run, and Run in the background, where a card follows it", locator: '[data-preview="voice"]',
+    expectText: ["The Voice Writer is running In Agentry", "Queued: waiting for a sandbox host.", "Cancel run", "Run in the background"] },
   { name: "page-voice-cloud-attached", url: "/pages.html#voice-attached", click: ['[data-preview="voice"] button.build-way-main:has-text("Cloud Voice")'], note: "the Cloud Voice page opened again while an AI Edit In Agentry runs: the run followed again, Show it, and Edit with AI held rather than offering a second", locator: '[data-preview="voice"]', expectSelector: '[data-preview="voice"] .voice-wysiwyg',
     expectText: ["The Voice Writer is running In Agentry: Running: the Voice Writer is reading your voice and your samples.", "Show it"] },
   { name: "page-voice-standard", url: "/pages.html#voice-standard", click: ['[data-preview="voice"] button.build-way-main:has-text("Cloud Voice")'], note: "the Cloud Voice page on Standard with this cycle's Voice Writer run used: Edit with AI held, the date the next is theirs, and the upgrade", locator: '[data-preview="voice"]', expectSelector: '[data-preview="voice"] .voice-wysiwyg',
@@ -1048,6 +1068,8 @@ const states = [
       ['[data-preview="build"] .sidebar .nav-item', ["Home", "Agents", "Scheduled", "Build", "Library", "Plugins", "Settings"]],
       ['[data-preview="build"] .sidebar .nav-item.active', ["Build"]],
     ] },
+  { name: "settings-landing-no-provider", url: "/pages.html#policy-defaults", note: "a runner policy written from its defaults: the Models and keys card says no provider is chosen, never the defaults' own", locator: '[data-preview="settings"]',
+    expectSelector: '[data-preview="settings"] .settings-card:has-text("No provider chosen yet")', expectNoText: "claude-sonnet-5-5" },
   { name: "settings-landing-signed-out", url: "/pages.html?active=anon", note: "the active registry not signed in: the same eight cards, Account linking only the registries", locator: '[data-preview="settings"]',
     expectOrder: ['[data-preview="settings"] .settings-card-link strong', ["Account", "Report design", "Models and keys", "Runs", "Connections", "Updates and installs", "Home", "Licences"]] },
   { name: "settings-profile", url: "/pages.html?settings=account", note: "Profile: the handle, the verified email, signed up with Google, the display name; Standard's credits, allowance, private QuickAgents, knowledge, hosted-run caps, Upgrade", locator: '[data-preview="settings"]',
@@ -1058,7 +1080,7 @@ const states = [
   { name: "settings-profile-promo", url: "/pages.html?settings=account#profile-promo", note: "Promo Pro: the promo credits, the trial's code and end, Standard pending, the expiry notice", locator: '[data-preview="settings"]',
     expectSection: "account", expectText: ["Promo Pro", "88 of 100 promo credits", "Promo trial", "LAUNCH", "(unverified)", "Signed up with GitHub", "Standard from 29 October 2026", "You will not be charged."] },
   { name: "settings-profile-pro", url: "/pages.html?settings=account#profile-pro", note: "Pro offered credit packs: the Top up credits card, each base struck and the credits larger, the bonus, the price, Buy opening the site's card", locator: '[data-preview="settings"]',
-    expectSection: "account", expectText: ["Top up credits", "never expire", "This account holds 1,250 bought credits.", "+250 bonus", "+1,500 bonus", "US$9.99", "US$34.99", "bought credits never do", "this app never takes money"] },
+    expectSection: "account", expectText: ["1,380 credits: 130 of this month's 1,000 and 1,250 bought · 1380 submissions left this cycle", "Top up credits", "never expire", "This account holds 1,250 bought credits.", "+250 bonus", "+1,500 bonus", "US$9.99", "US$34.99", "bought credits never do", "this app never takes money"] },
   { name: "settings-profile-suspended", url: "/pages.html?settings=account#profile-suspended", note: "Pro suspended for non-payment: what it owes and the link to the site's card, above the Top up credits card", locator: '[data-preview="settings"]',
     expectSection: "account", expectText: ["This account is suspended for non-payment.", "owes 40 credits", "Top up credits on the site", "Top up credits", "-40 of 1000 credits · 0 submissions left this cycle"] },
   { name: "settings-profile-org", url: "/pages.html?settings=account#profile-org", note: "a member of acme: the organization's tier, pool, seats, standing and knowledge pool; Manage billing opens its console", locator: '[data-preview="settings"]',
@@ -1101,11 +1123,11 @@ const states = [
   // switches, the pins with Unpin, Reset Home behind its confirm, and the
   // ways in (the card, a part's link, Home's own link, the deep link).
   { name: "settings-landing-home", url: "/pages.html", note: "the Home card last on the landing: every default card shown, nothing pinned", locator: '[data-preview="settings"] .settings-card:has-text("Which cards Home shows")',
-    expectSection: "landing", expectText: ["Home", "All 4 cards shown, nothing pinned.", "Cards", "Pinned", "Reset Home"] },
+    expectSection: "landing", expectText: ["Home", "All 6 cards shown, nothing pinned.", "Cards", "Pinned", "Reset Home"] },
   { name: "settings-landing-home-pins", url: "/pages.html#home-pins-five", note: "the Home card's line with five QuickAgents pinned", locator: '[data-preview="settings"] .settings-card:has-text("Which cards Home shows")',
-    expectText: "All 4 cards shown, 5 QuickAgents pinned." },
+    expectText: "All 6 cards shown, 5 QuickAgents pinned." },
   { name: "settings-landing-home-hidden", url: "/pages.html#home-hidden", note: "the Home card's line with a card hidden", locator: '[data-preview="settings"] .settings-card:has-text("Which cards Home shows")',
-    expectText: "3 of 4 cards shown, nothing pinned." },
+    expectText: "5 of 6 cards shown, nothing pinned." },
   { name: "settings-open-home", url: "/pages.html", note: "the Home card opened: a switch per default card, the pins and Reset Home under ← Settings", locator: '[data-preview="settings"]',
     click: '[data-preview="settings"] .settings-card:has-text("Which cards Home shows") .settings-card-link', expectSection: "home",
     expectText: ["← Settings", "Cards", "A hidden card keeps its place on Home", "Recent runs", "Installed QuickAgents", "Profile", "Run defaults", "Nothing is pinned.", "Reset Home…"],
@@ -1119,9 +1141,9 @@ const states = [
     click: '[data-preview="settings"] [data-home-switch="installed"] input', expectSection: "home", expectNone: '[data-preview="settings"] [data-home-switch="installed"] input:checked', expectChecked: '[data-preview="settings"] [data-home-switch="profile"] input' },
   { name: "settings-home-show", url: "/pages.html?settings=home#home-hidden", note: "a hidden card turned back on", locator: '[data-preview="settings"] #settings-part-home-cards',
     click: '[data-preview="settings"] [data-home-switch="installed"] input', expectSection: "home", expectChecked: '[data-preview="settings"] [data-home-switch="installed"] input' },
-  { name: "settings-home-scheduled", url: "/pages.html?settings=home#home-scheduled", note: "the Scheduled card is listed after the default cards, on while Home draws it", locator: '[data-preview="settings"] #settings-part-home-cards',
+  { name: "settings-home-scheduled", url: "/pages.html?settings=home#home-scheduled", note: "the Scheduled card is listed with every card and shortcut, on while Home draws it", locator: '[data-preview="settings"] #settings-part-home-cards',
     expectSection: "home", expectText: ["Scheduled", "This month's calendar of runs scheduled on this computer"], expectChecked: '[data-preview="settings"] [data-home-switch="scheduled"] input',
-    expectOrder: [['[data-preview="settings"] [data-home-switch] strong', ["Recent runs", "Installed QuickAgents", "Profile", "Run defaults", "Scheduled"]]] },
+    expectOrder: [['[data-preview="settings"] [data-home-switch] strong', ["Get started", "Agent", "Deliverables", "Recent runs", "Installed QuickAgents", "Profile", "Run defaults", "Runhost", "Knowledge packs", "Learn", "Scheduled", "Run a QuickAgent", "Draft a QuickAgent", "Create knowledge", "Writing Voice", "Persistent agent", "Setup"]]] },
   { name: "settings-home-scheduled-hide", url: "/pages.html?settings=home#home-scheduled", note: "the Scheduled card turned off: hidden in its place, like a default card", locator: '[data-preview="settings"] #settings-part-home-cards',
     click: '[data-preview="settings"] [data-home-switch="scheduled"] input', expectSection: "home", expectNone: '[data-preview="settings"] [data-home-switch="scheduled"] input:checked' },
   { name: "settings-home-scheduled-show", url: "/pages.html?settings=home", note: "the Scheduled card turned on from Settings: Go adds it at the end", locator: '[data-preview="settings"] #settings-part-home-cards',
@@ -1138,12 +1160,12 @@ const states = [
     click: '[data-preview="settings"] [data-reset-home]', expectText: ["Reset Home?", "every pin is removed", "the 5 QuickAgents pinned there stay installed"] },
   { name: "settings-home-reset-confirm-one", url: "/pages.html?settings=home#home-pin-one", note: "Reset Home's confirm with one pin: the sentence in the singular", locator: ".modal",
     click: '[data-preview="settings"] [data-reset-home]', expectText: "the QuickAgent pinned there stays installed, and Pin to Home puts it back" },
-  { name: "settings-home-reset", url: "/pages.html?settings=home#home-pins-five", note: "Reset Home confirmed: the default cards, every one on, and no pin", locator: '[data-preview="settings"]',
+  { name: "settings-home-reset", url: "/pages.html?settings=home#home-pins-five", note: "Reset Home confirmed: the cards a first start has, and no pin", locator: '[data-preview="settings"]',
     click: ['[data-preview="settings"] [data-reset-home]', '[data-preview="settings"] [data-reset-home-confirm]'], expectSection: "home", expectText: ["Home is back to its default cards.", "Nothing is pinned."],
-    expectChecked: '[data-preview="settings"] [data-home-switch="installed"] input', expectNone: '[data-preview="settings"] .modal' },
+    expectChecked: '[data-preview="settings"] [data-home-switch="deliverables"] input', expectNone: '[data-preview="settings"] .modal' },
   { name: "settings-home-newer", url: "/pages.html?settings=home#home-newer", note: "a layout a newer Agentry Desktop arranged: the switches held, the pins not listed, Reset Home still offered", locator: '[data-preview="settings"]',
-    expectSection: "home", expectText: ["Home was arranged by a newer Agentry Desktop", "Reset Home starts again from the defaults", "Reset Home…"], expectSelector: '[data-preview="settings"] [data-home-switch="installed"] input:disabled',
-    expectChecked: '[data-preview="settings"] [data-home-switch="installed"] input' },
+    expectSection: "home", expectText: ["Home was arranged by a newer Agentry Desktop", "Reset Home starts again from the starting cards.", "Reset Home…"], expectSelector: '[data-preview="settings"] [data-home-switch="installed"] input:disabled',
+    expectChecked: '[data-preview="settings"] [data-home-switch="deliverables"] input' },
   { name: "page-home-settings-link", url: "/pages.html", note: "Home's Home settings link opens Settings → Home", locator: '[data-preview="home"]',
     click: '[data-preview="home"] [data-home-settings]', expectSelector: 'body[data-open="home-settings"]' },
   { name: "page-home-all-hidden", url: "/pages.html#home-all-hidden", note: "every card hidden and nothing pinned: a line that says so, with the way back", locator: '[data-preview="home"]',
@@ -1190,11 +1212,11 @@ const states = [
     expectSection: "run-defaults", expectText: ["A container engine is installed, and it still refuses", "Cannot connect to the Docker daemon", "systemctl --user status podman.socket", "Re-detect"] },
   { name: "settings-engine-macos", url: "/pages.html?settings=run-defaults#docker-macos", note: "no engine on a Mac: Docker Desktop first, then Colima, Rancher Desktop and Podman Desktop, each a sentence and a link, and the licence sentence", locator: '[data-preview="settings"] #settings-part-docker',
     expectSection: "run-defaults", expectText: ["No container engine answered on this computer", "Docker Desktop", "Colima", "Rancher Desktop", "Podman Desktop", "Docker Desktop is free for personal use and small companies and licensed per seat for others", "see Docker's terms"], expectNoText: ["WSL 2"] },
-  { name: "settings-engine-managed-offer", url: "/pages.html?settings=run-defaults#docker-managedOffer", note: "a Mac with no engine: the one click first — Agentry's engine, the three binaries, their licences and size, where it goes, no Homebrew and no password — then the engines to install by hand and the licence sentence", locator: '[data-preview="settings"] .card:has-text("Agentry\'s engine")', expectText: ["Install Agentry's engine", "Colima 0.10.3, Lima 2.2.1 and the docker command 29.9.1", "Colima (MIT), Lima (Apache-2.0) and the docker command (Apache-2.0)", "No Homebrew, no administrator password", "Or install one of these yourself", "Docker Desktop is free for personal use"], expectSelector: '[data-testid="install-managed-engine"]' },
-  { name: "settings-engine-managed-stopped", url: "/pages.html?settings=run-defaults#docker-managedStopped", note: "Agentry's engine installed and not running: Start and Remove, where it lives, and where the app looked", locator: '[data-preview="settings"] .card:has-text("Agentry\'s engine")', expectText: ["is installed under", "is not running", "Where the app looked"], expectSelector: ['[data-testid="start-managed-engine"]', '[data-testid="remove-managed-engine"]'], expectNoText: "newer versions" },
-  { name: "settings-engine-managed-stale", url: "/pages.html?settings=run-defaults#docker-managedStale", note: "Agentry's engine installed by an older app: the line says this app updates it at its next start", locator: '[data-preview="settings"] .card:has-text("Agentry\'s engine")', expectText: "this app carries newer versions and updates it at its next start" },
-  { name: "settings-engine-managed-starting", url: "/pages.html?settings=run-defaults#docker-managedStarting", note: "the app starting its engine: the spinner, no Start and no Remove", locator: '[data-preview="settings"] .card:has-text("Agentry\'s engine")', expectText: ["is starting", "Starting Agentry's engine…"], expectNone: '[data-testid="start-managed-engine"], [data-testid="remove-managed-engine"]' },
-  { name: "settings-engine-managed-long-home", url: "/pages.html?settings=run-defaults#docker-managedLongHome", note: "a home whose socket path macOS cannot bind: the reason instead of the click, then the engines to install by hand", locator: '[data-preview="settings"] .card:has-text("cannot run an engine of its own")', expectText: ["cannot run an engine of its own on this computer", "over the 104 macOS allows", "Or install one of these yourself"], expectNone: '[data-testid="install-managed-engine"]' },
+  { name: "settings-engine-managed-offer", url: "/pages.html?settings=run-defaults#docker-managedOffer", note: "a Mac with no engine: the one click first — Agentry's engine, the three binaries, their licences and size, where it goes, no Homebrew and no password — then the engines to install by hand and the licence sentence", locator: '[data-preview="settings"] .card:has-text("Agentry\'s engine"):not(:has-text("run at the same time"))', expectText: ["Install Agentry's engine", "Colima 0.10.3, Lima 2.2.1 and the docker command 29.9.1", "Colima (MIT), Lima (Apache-2.0) and the docker command (Apache-2.0)", "No Homebrew, no administrator password", "Or install one of these yourself", "Docker Desktop is free for personal use"], expectSelector: '[data-testid="install-managed-engine"]' },
+  { name: "settings-engine-managed-stopped", url: "/pages.html?settings=run-defaults#docker-managedStopped", note: "Agentry's engine installed and not running: Start and Remove, where it lives, and where the app looked", locator: '[data-preview="settings"] .card:has-text("Agentry\'s engine"):not(:has-text("run at the same time"))', expectText: ["is installed under", "is not running", "Where the app looked"], expectSelector: ['[data-testid="start-managed-engine"]', '[data-testid="remove-managed-engine"]'], expectNoText: "newer versions" },
+  { name: "settings-engine-managed-stale", url: "/pages.html?settings=run-defaults#docker-managedStale", note: "Agentry's engine installed by an older app: the line says this app updates it at its next start", locator: '[data-preview="settings"] .card:has-text("Agentry\'s engine"):not(:has-text("run at the same time"))', expectText: "this app carries newer versions and updates it at its next start" },
+  { name: "settings-engine-managed-starting", url: "/pages.html?settings=run-defaults#docker-managedStarting", note: "the app starting its engine: the spinner, no Start and no Remove", locator: '[data-preview="settings"] .card:has-text("Agentry\'s engine"):not(:has-text("run at the same time"))', expectText: ["is starting", "Starting Agentry's engine…"], expectNone: '[data-testid="start-managed-engine"], [data-testid="remove-managed-engine"]' },
+  { name: "settings-engine-managed-long-home", url: "/pages.html?settings=run-defaults#docker-managedLongHome", note: "a home whose socket path macOS cannot bind: the reason instead of the click, then the engines to install by hand", locator: '[data-preview="settings"] .card:has-text("cannot run an engine of its own")', expectText: ["cannot run an engine of its own on this computer", "macOS allows 103 at most", "Or install one of these yourself"], expectNone: '[data-testid="install-managed-engine"]' },
   { name: "settings-engine-managed-found", url: "/pages.html?settings=run-defaults#docker-managed", note: "Agentry's engine found: the engine line names it, Remove Agentry's engine beside Re-detect", locator: '[data-preview="settings"] .card:has([data-engine-line])', expectText: ["found as Agentry's engine (Colima)", "Remove Agentry's engine", "Re-detect"] },
   { name: "settings-engine-windows-offer", url: "/pages.html?settings=run-defaults#docker-windowsOffer", note: "Windows with no engine and no WSL: Rancher Desktop in one click, WSL first with administrator consent and a restart, then the engines to install by hand and the licence sentence", locator: '[data-preview="settings"] .card:has-text("Rancher Desktop")', expectText: ["Rancher Desktop 1.24.0 (SUSE, Apache-2.0), about 640 MB", "SHA-512", "for your account alone", "administrator consent once and then a restart", "Install WSL, then Rancher Desktop", "Or install one of these yourself", "Docker Desktop is free for personal use"], expectSelector: '[data-testid="install-windows-engine"]' },
   { name: "settings-engine-windows-offer-ready", url: "/pages.html?settings=run-defaults#docker-windowsOfferReady", note: "Windows with WSL on: the click installs Rancher Desktop alone", locator: '[data-preview="settings"] .card:has-text("Rancher Desktop")', expectText: ["Install Rancher Desktop"], expectNoText: "administrator consent once" },
@@ -1281,10 +1303,10 @@ const states = [
   // Local or Cloud after Sign in: Cloud locked with
   // "Please sign in" across it until a registry is signed in; Local goes on
   // to the runtime; Cloud to its data page, whose Finish records it.
-  { name: "wizard-where", url: "/wizard.html#1", note: "Local or Cloud, reached by Skip on Sign in: Cloud greyed, Please sign in across it in the accent's light", locator: ".wizard", click: '.wizard-foot button:has-text("Skip, browse anonymously")', expectText: ["Where will your QuickAgents run?", "Local", "Cloud", "Please sign in"], expectSelector: ".wizard-choice.is-locked button:disabled" },
-  { name: "wizard-where-signedin", url: "/wizard.html#2-signedin", note: "Local or Cloud signed in: both cards open", locator: ".wizard", expectText: ["Local", "Cloud"], expectNoText: "Please sign in", expectNone: ".wizard-choice.is-locked" },
-  { name: "wizard-where-local", url: "/wizard.html#2", note: "Local picked: on to the runtime, Run defaults set to this computer", locator: ".wizard", click: '.wizard-choice button:has-text("Local")', expectText: "Set up the runtime", expectRunWhere: "here" },
-  { name: "wizard-cloud", url: "/wizard.html#2-signedin", note: "Cloud picked signed in: how data in Agentry's cloud is kept, Back and Finish", locator: ".wizard", click: '.wizard-choice button:has-text("Cloud")', expectText: ["Your data in Agentry's cloud", "stored encrypted", "never leaves our vault", "a vault call, recorded in its audit log", "Your hosted runs", "Back", "Finish"] },
+  { name: "wizard-where", url: "/wizard.html#1", note: "Where runs happen, reached by Continue without signing in: In Agentry greyed, Please sign in across it in the accent's light", locator: ".wizard", click: '.wizard-foot button:has-text("Continue without signing in")', expectText: ["Where will your QuickAgents run?", "This computer", "A runhost", "In Agentry", "Please sign in"], expectSelector: ".wizard-choice.is-locked button:disabled" },
+  { name: "wizard-where-signedin", url: "/wizard.html#2-signedin", note: "Where runs happen, signed in: all three cards open", locator: ".wizard", expectText: ["This computer", "A runhost", "In Agentry"], expectNoText: "Please sign in", expectNone: ".wizard-choice.is-locked" },
+  { name: "wizard-where-local", url: "/wizard.html#2", note: "Local picked: on to the runtime, Run defaults set to this computer", locator: ".wizard", click: '.wizard-choice button:has-text("This computer")', expectText: "Set up the runtime", expectRunWhere: "here" },
+  { name: "wizard-cloud", url: "/wizard.html#2-signedin", note: "Cloud picked signed in: how data in Agentry's cloud is kept, Back and Finish", locator: ".wizard", click: '.wizard-choice button:has-text("In Agentry")', expectText: ["Your data in Agentry's cloud", "stored encrypted", "never leaves our vault", "a vault call, recorded in its audit log", "Your hosted runs", "Back", "Finish"] },
   { name: "wizard-cloud-back", url: "/wizard.html#cloud", note: "Back from the Cloud page: the choice again, with Local's seven dots, nothing written", locator: ".wizard", click: '.wizard-foot button:has-text("Back")', expectText: "Where will your QuickAgents run?", expectDots: 8, expectRunWhere: "" },
   { name: "wizard-cloud-finish", url: "/wizard.html#cloud", note: "Finish on the Cloud page records Cloud in Run defaults", locator: ".wizard", click: '.wizard-foot button:has-text("Finish")', expectRunWhere: "agentry" },
   // Reached by Continue from Coding agent, and the key's own Continue before
@@ -1307,411 +1329,462 @@ async function loadPlaywright() {
   }
 }
 
-async function waitFor(url, tries = 100) {
-  for (let i = 0; i < tries; i++) {
-    try {
-      const res = await fetch(url);
-      if (res.ok) return;
-    } catch {
-      // not up yet
-    }
-    await new Promise((r) => setTimeout(r, 200));
-  }
-  throw new Error(`the harness never answered at ${url}`);
+// buildHarness builds every entry in memory, with React's development build
+// as the dev server serves it, and answers each file by its address.
+async function buildHarness() {
+  process.env.NODE_ENV = "development";
+  const { build } = await import("vite");
+  const input = (await readdir(here)).filter((f) => f.endsWith(".html")).map((f) => path.join(here, f));
+  const built = await build({
+    root: here, configFile: path.join(here, "vite.config.ts"), mode: "development", logLevel: "error",
+    // The fonts are part of the stylesheet, so the first layout has them. A
+    // font that arrives after it moves the text of a select by a pixel, or
+    // does not, by which of the two came first.
+    build: { write: false, minify: false, rolldownOptions: { input }, assetsInlineLimit: (file) => (file.endsWith(".ttf") ? true : undefined) },
+  });
+  return new Map([built].flat().flatMap((b) => b.output).map((f) => [`${base}/${f.fileName}`, f.type === "chunk" ? f.code : f.source]));
 }
+
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".pdf": "application/pdf", ".svg": "image/svg+xml", ".png": "image/png", ".ttf": "font/ttf" };
 
 const { chromium } = await loadPlaywright();
 await mkdir(outDir, { recursive: true });
+const files = await buildHarness();
 
-const vite = spawn("npx", ["vite", "harness", "--port", String(port), "--strictPort"], {
-  cwd: path.join(here, ".."),
-  stdio: ["ignore", "pipe", "inherit"],
-});
-vite.stdout.on("data", () => {});
+// serve answers a page's request from the build. The files never cross the
+// browser's own network stack, which drops every request under way when a
+// network interface comes or goes (a container starting is enough): a page
+// that lost one of its modules that way draws nothing, and says nothing.
+async function serve(route) {
+  const at = route.request().url().replace(/[?#].*$/, "");
+  const body = files.get(at);
+  if (body === undefined) return route.fulfill({ status: 404, body: `the harness has no ${at}` });
+  return route.fulfill({ body: Buffer.from(body), contentType: TYPES[path.extname(at)] ?? "application/octet-stream" });
+}
 
+const failures = [];
+const browser = await chromium.launch();
 try {
-  await waitFor(`${base}/modals.html`);
-  const browser = await chromium.launch();
+  const contexts = {};
   for (const scheme of ["light", "dark"]) {
     const ctx = await browser.newContext({
       colorScheme: scheme,
+      locale: "en-US",
+      timezoneId: "UTC",
       // Tall enough that the whole modal fits in its own box: .modal is
       // capped at the viewport height and scrolls inside, so a short
       // viewport would shoot only the top of the panel.
       viewport: { width: 1180, height: 2600 },
       deviceScaleFactor: 1.5,
     });
-    for (const state of states) {
-      if (wanted && !wanted.includes(state.name)) continue;
+    await ctx.route("**/*", serve);
+    await ctx.clock.setFixedTime(NOW);
+    // Nothing is animated from the start: an animation ended or rewound for
+    // the picture still leaves some of what it touches drawn as it was at
+    // that moment.
+    await ctx.addInitScript(() => {
+      const still = new CSSStyleSheet();
+      still.replaceSync("*, *::before, *::after { animation: none !important; transition: none !important; }");
+      document.adoptedStyleSheets = [still];
+    });
+    contexts[scheme] = ctx;
+  }
+  const queue = ["light", "dark"].flatMap((scheme) => states.filter((s) => !wanted || wanted.includes(s.name)).map((state) => ({ state, scheme })));
+  const shootQueue = async () => {
+    for (let next = queue.shift(); next; next = queue.shift()) {
+      const { state, scheme } = next;
       // A fresh page per state: the states differ only by the hash the
       // harness reads at load, and a hash change alone does not reload.
-      const page = await ctx.newPage();
-      // A window shot is taken at a window's size: the Unsafe Mode edge is
-      // the window's, and the default viewport is as tall as a long panel.
-      if (state.window) await page.setViewportSize({ width: 1180, height: 760 });
-      // width: a narrower window than the default, for a layout check at
-      // the narrowest width a page is meant to hold.
-      if (state.width) await page.setViewportSize({ width: state.width, height: 900 });
-      await page.goto(base + state.url, { waitUntil: "networkidle" });
-      // The panel fills itself from the mocked bindings and the scripted
-      // log; a beat is enough for both.
-      await page.waitForTimeout(500);
-      if (state.openAdvanced) {
-        await page.locator("details.advanced > summary").first().click();
-        await page.waitForTimeout(200);
+      const page = await contexts[scheme].newPage();
+      try {
+        await shoot(page, state, scheme);
+      } catch (err) {
+        failures.push(`${state.name}-${scheme}`);
+        console.error(`FAILED ${state.name}-${scheme}: ${err.message}`);
       }
-      // A field filled first, as a person would type it.
-      for (const [sel, val] of state.fill ?? []) {
-        await page.locator(sel).first().fill(val);
-      }
-      for (const [sel, val] of state.select ?? []) {
-        await page.locator(sel).first().selectOption(val);
-      }
-      // A state behind a click — a tab, a wizard's next step — or a few in
-      // order (click as a list: Run, then Run details) is reached the way a
-      // person reaches it.
-      for (const sel of [state.click ?? []].flat()) {
-        await page.locator(sel).first().click();
-        await page.waitForTimeout(400);
-      }
-      // contextClick: a right-click, as a person opens a context menu;
-      // focusPress: [selector, key], the element focused and the key
-      // pressed, as a keyboard user reaches the same menu.
-      if (state.contextClick) {
-        await page.locator(state.contextClick).first().click({ button: "right" });
-        await page.waitForTimeout(300);
-      }
-      if (state.focusPress) {
-        await page.locator(state.focusPress[0]).first().focus();
-        await page.keyboard.press(state.focusPress[1]);
-        await page.waitForTimeout(300);
-      }
-      // drag: [from, to], a press on the first element's middle, moved in
-      // steps onto the second's, and released, as a person drags with a
-      // mouse; dragBy: [selector, dx, dy], the same by an offset.
-      const dragPath = async (x0, y0, x1, y1) => {
-        await page.mouse.move(x0, y0);
-        await page.mouse.down();
-        for (let i = 1; i <= 12; i++) await page.mouse.move(x0 + ((x1 - x0) * i) / 12, y0 + ((y1 - y0) * i) / 12);
-        await page.waitForTimeout(150);
-        await page.mouse.up();
-        await page.waitForTimeout(400);
-      };
-      const middle = async (sel) => {
-        const loc = page.locator(sel).first();
-        await loc.scrollIntoViewIfNeeded();
-        const b = await loc.boundingBox();
-        if (!b) throw new Error(`${state.name}: nothing to drag at ${sel}`);
-        return [b.x + b.width / 2, b.y + b.height / 2];
-      };
-      if (state.drag) {
-        const [x0, y0] = await middle(state.drag[0]);
-        const [x1, y1] = await middle(state.drag[1]);
-        await dragPath(x0, y0, x1, y1);
-      }
-      if (state.dragBy) {
-        await page.locator(state.dragBy[0]).first().hover({ force: true });
-        const [x0, y0] = await middle(state.dragBy[0]);
-        await dragPath(x0, y0, x0 + state.dragBy[1], y0 + state.dragBy[2]);
-      }
-      // thenClick: a click made after those, on what they opened.
-      for (const sel of [state.thenClick ?? []].flat()) {
-        await page.locator(sel).first().click();
-        await page.waitForTimeout(300);
-      }
-      // type: text typed into an element once the clicks are done, as a
-      // person types it, then wait: a pause for the page's own timers (the
-      // Cloud Voice page's 5-second refresh).
-      for (const [sel, text] of state.type ?? []) {
-        await page.locator(sel).first().click();
-        await page.keyboard.press("End");
-        await page.keyboard.type(text);
-      }
-      // finallyClick: a click made once the typing is done, on a button the
-      // typed text enabled.
-      for (const sel of [state.finallyClick ?? []].flat()) {
-        await page.locator(sel).first().click();
-        await page.waitForTimeout(300);
-      }
-      if (state.wait) await page.waitForTimeout(state.wait);
-      // expectSelector: an element that must show, waited for, since it may
-      // arrive with a chunk loaded by import() (the voice editor).
-      for (const sel of [state.expectSelector ?? []].flat()) {
-        await page.locator(sel).first().waitFor({ timeout: 5000 }).catch(() => {
-          throw new Error(`${state.name}: nothing matches ${sel}`);
-        });
-      }
-      // expectText may name several sentences, each of which must show.
-      for (const want of [state.expectText ?? []].flat()) {
-        const text = await page.locator(state.locator ?? "body").innerText();
-        if (!text.includes(want)) throw new Error(`${state.name}: the page does not show "${want}"`);
-      }
-      // expectNoText: a sentence that must not show anywhere, such as a line
-      // of another run's log.
-      for (const unwanted of [state.expectNoText ?? []].flat()) {
-        const text = await page.locator(state.locator ?? "body").innerText();
-        if (text.includes(unwanted)) throw new Error(`${state.name}: the page shows "${unwanted}"`);
-      }
-      if (state.expectNone) {
-        // Agent output makes no markup of its own.
-        const n = await page.locator(state.expectNone).count();
-        if (n !== 0) throw new Error(`${state.name}: ${n} element(s) matching ${state.expectNone}`);
-      }
-      if (state.expectDisabledButton) {
-        // A blocker greys the button; the script says so, not only the shot.
-        const b = page.locator(".modal").getByRole("button", { name: state.expectDisabledButton }).first();
-        if (await b.isEnabled()) throw new Error(`${state.name}: ${state.expectDisabledButton} is enabled with a blocker showing`);
-      }
-      if (state.expectPlaceholder) {
-        // The task field's placeholder is the author's.
-        const ph = await page.locator(".run-step textarea").first().getAttribute("placeholder");
-        if (ph !== state.expectPlaceholder) throw new Error(`${state.name}: the task placeholder reads "${ph}"`);
-      }
-      if (state.expectLinks) {
-        // Exactly these links, and nothing else a click could follow.
-        const hrefs = await page.locator(`${state.linksIn ?? ".run-step"} a[href]`).evaluateAll((as) => as.map((a) => a.getAttribute("href")));
-        if (JSON.stringify(hrefs) !== JSON.stringify(state.expectLinks)) throw new Error(`${state.name}: links ${JSON.stringify(hrefs)}`);
-      }
-      if (state.expectBlocker) {
-        // The line above Run is the same condition the button reads.
-        const line = await page.locator(".run-blockers").innerText();
-        if (!line.includes(state.expectBlocker)) throw new Error(`${state.name}: the line above Run reads "${line}"`);
-        if (state.expectRunDisabled) {
-          const run = page.getByRole("button", { name: /^Run$|^Start session$/ }).first();
-          if (await run.isEnabled()) throw new Error(`${state.name}: Run is enabled with a blocker showing`);
-        }
-      }
-      if (state.expectNoBlocker) {
-        if (await page.locator(".run-blockers").count() !== 0) throw new Error(`${state.name}: a blocker line is showing`);
-        if (state.expectRunEnabled && !(await page.getByRole("button", { name: /^Run$/ }).first().isEnabled())) throw new Error(`${state.name}: Run is disabled with nothing missing`);
-      }
-      if (state.expectDisabledSubmitOnly) {
-        const box = page.locator('[data-preview="build"] .build-summary');
-        if (await box.getByRole("button", { name: "Submit", exact: true }).isEnabled()) throw new Error(`${state.name}: Submit is enabled with a public rule failing`);
-        if (!(await box.getByRole("button", { name: "Install", exact: true }).isEnabled())) throw new Error(`${state.name}: Install waits for a rule only a submission needs`);
-      }
-      if (state.expectDisabledSummarySubmit) {
-        for (const name of ["Submit", "Install"]) {
-          const b = page.locator('[data-preview="build"] .build-summary').getByRole("button", { name, exact: true });
-          if (await b.isEnabled()) throw new Error(`${state.name}: ${name} is enabled with a rule still failing`);
-        }
-      }
-      if (state.expectCollapsed) {
-        if (await page.locator(state.expectCollapsed).first().getAttribute("open") !== null) throw new Error(`${state.name}: ${state.expectCollapsed} is open with nothing chosen`);
-      }
-      if (state.expectChecked) {
-        if (!(await page.locator(state.expectChecked).first().isChecked())) throw new Error(`${state.name}: ${state.expectChecked} is not checked`);
-      }
-      if (state.expectOrder) {
-        // The order of a set of elements, read from the page, not the
-        // picture (the Build start page's ways in). One
-        // [selector, texts] pair, or a list of them.
-        const pairs = Array.isArray(state.expectOrder[0]) ? state.expectOrder : [state.expectOrder];
-        for (const [sel, want] of pairs) {
-          const got = (await page.locator(sel).allInnerTexts()).map((t) => t.trim());
-          if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`${state.name}: ${sel} reads ${got.join(" | ")}, not ${want.join(" | ")}`);
-        }
-      }
-      if (state.expectCount) {
-        const [sel, want] = state.expectCount;
-        const n = await page.locator(sel).count();
-        if (n !== want) throw new Error(`${state.name}: ${n} element(s) match ${sel}, not ${want}`);
-      }
-      if (state.expectNoHScroll) {
-        // The page and the card draw no horizontal scroll: nothing is wider
-        // than the box that holds it.
-        const wide = await page.evaluate((sel) => {
-          const els = [document.documentElement, ...document.querySelectorAll(sel)];
-          return els.filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => `${el.tagName}.${el.className}`);
-        }, state.expectNoHScroll);
-        if (wide.length) throw new Error(`${state.name}: wider than its box: ${wide.join(", ")}`);
-      }
-      if (state.expectFocused) {
-        const ok = await page.evaluate((sel) => document.activeElement?.matches(sel) ?? false, state.expectFocused);
-        if (!ok) throw new Error(`${state.name}: the focus is not on ${state.expectFocused}`);
-      }
-      if (state.expectMinWidth) {
-        // A layout check, not only a picture: every matching element keeps
-        // at least this width (a recap value squeezed
-        // to one letter a line).
-        const [sel, min] = state.expectMinWidth;
-        const widths = await page.locator(sel).evaluateAll((els) => els.map((el) => el.getBoundingClientRect().width));
-        if (widths.length === 0) throw new Error(`${state.name}: nothing matches ${sel}`);
-        const narrow = widths.filter((w) => w < min);
-        if (narrow.length) throw new Error(`${state.name}: ${narrow.length} of ${widths.length} ${sel} narrower than ${min}px (${narrow.map((w) => Math.round(w)).join(", ")})`);
-      }
-      if (state.expectInside) {
-        // A layout check: the first element lies wholly inside the second's
-        // box, as drawn, with nothing scrolled (a card's composer pushed
-        // into the card's hidden overflow fails it).
-        const [inner, outer] = state.expectInside;
-        const boxes = await page.evaluate(([i, o]) => {
-          const a = document.querySelector(i)?.getBoundingClientRect();
-          const b = document.querySelector(o)?.getBoundingClientRect();
-          return a && b ? { a: [a.top, a.bottom, a.left, a.right], b: [b.top, b.bottom, b.left, b.right] } : null;
-        }, [inner, outer]);
-        if (!boxes) throw new Error(`${state.name}: nothing matches ${inner} or ${outer}`);
-        const [at, ab, al, ar] = boxes.a;
-        const [bt, bb, bl, br] = boxes.b;
-        if (at < bt - 0.5 || ab > bb + 0.5 || al < bl - 0.5 || ar > br + 0.5) {
-          throw new Error(`${state.name}: ${inner} (${boxes.a.map(Math.round).join(",")}) is not inside ${outer} (${boxes.b.map(Math.round).join(",")})`);
-        }
-      }
-      if (state.expectValue) {
-        const [sel, want] = state.expectValue;
-        const got = await page.locator(sel).first().inputValue();
-        if (got !== want) throw new Error(`${state.name}: ${sel} holds "${got}", not "${want}"`);
-      }
-      if (state.expectOpened) {
-        // What the app asked the system browser to open, exactly: the
-        // harness's App.OpenExternal records each address.
-        const opened = await page.evaluate(() => window.__opened ?? []);
-        if (JSON.stringify(opened) !== JSON.stringify(state.expectOpened)) throw new Error(`${state.name}: opened ${JSON.stringify(opened)}, not ${JSON.stringify(state.expectOpened)}`);
-      }
-      if (state.expectDots) {
-        const n = await page.locator(".wizard-dot").count();
-        if (n !== state.expectDots) throw new Error(`${state.name}: ${n} step dots, not ${state.expectDots}`);
-      }
-      if (state.expectRunWhere !== undefined) {
-        // What the wizard wrote to Run defaults → Where to run: the harness's
-        // SettingsAPI.SetRunWhere records it.
-        const where = await page.evaluate(() => window.__runWhere ?? "");
-        if (where !== state.expectRunWhere) throw new Error(`${state.name}: Where to run is "${where}", not "${state.expectRunWhere}"`);
-      }
-      if (state.expectHomeAgent !== undefined) {
-        // The agent Home's card was given: the harness's HomeAPI.SetAgent
-        // records it on the body.
-        const agent = await page.evaluate(() => document.body.dataset.homeAgent ?? "");
-        if (agent !== state.expectHomeAgent) throw new Error(`${state.name}: Home's agent is "${agent}", not "${state.expectHomeAgent}"`);
-      }
-      if (state.expectFootDisabled) {
-        // The wizard's footer is held while the step's work is in flight.
-        const foot = await page.locator(".wizard-foot button").evaluateAll((bs) => bs.map((b) => `${b.textContent.trim()}:${b.disabled ? "held" : "live"}`));
-        if (foot.length === 0 || !foot.every((f) => f.endsWith(":held"))) throw new Error(`${state.name}: the footer is not held (${foot.join(" ")})`);
-      }
-      if (state.expectSection) {
-        // The route, not only the shot: which Settings page is showing.
-        const at = await page.locator('[data-preview="settings"] [data-settings-section]').first().getAttribute("data-settings-section");
-        if (at !== state.expectSection) throw new Error(`${state.name}: Settings shows "${at}", not "${state.expectSection}"`);
-      }
-      if (state.expectPart) {
-        // A part the link named is scrolled to: its top at the top of the
-        // view (less its scroll margin), or as near as a page that cannot
-        // scroll further allows. Merely "in view"
-        // passed a part near the top that the scroll never reached. Read
-        // after the page settles, since a section's own reads render its
-        // parts after the route changes.
-        // The tolerances are for rounding at a 1.5 device scale, not layout.
-        await page.waitForTimeout(400);
-        const where = await page.locator(`#settings-part-${state.expectPart}`).evaluate((el) => {
-          const r = el.getBoundingClientRect();
-          const margin = parseFloat(getComputedStyle(el).scrollMarginTop) || 0;
-          const s = document.scrollingElement;
-          const atBottom = s.scrollTop + window.innerHeight >= s.scrollHeight - 2;
-          return { off: Math.round(r.top - margin), atBottom, inView: r.top < window.innerHeight && r.bottom > 0 };
-        });
-        if (!where.inView || (Math.abs(where.off) > 4 && !where.atBottom)) throw new Error(`${state.name}: the part ${state.expectPart} is not scrolled to (${where.off}px from where it should be)`);
-      }
-      if (state.expectCards) {
-        const n = await page.locator('[data-preview="settings"] .settings-card').count();
-        if (n !== state.expectCards) throw new Error(`${state.name}: ${n} cards, not ${state.expectCards}`);
-      }
-      if (state.expectStatusLines !== undefined) {
-        // Only the registry's line, which reads no binding, is left.
-        const n = await page.locator('[data-preview="settings"] .settings-card-status').count();
-        if (n !== state.expectStatusLines) throw new Error(`${state.name}: ${n} status lines, not ${state.expectStatusLines}`);
-      }
-      if (state.expectUnsafeSwitch !== undefined) {
-        // The switch reads what Go says, not what was clicked.
-        const on = await page.locator('#settings-part-unsafe input[role="switch"]').isChecked();
-        if (on !== state.expectUnsafeSwitch) throw new Error(`${state.name}: the Unsafe Mode switch reads ${on ? "on" : "off"}`);
-      }
-      const onePage = state.window && /\[data-preview="(\w+)"\]/.exec(state.locator ?? "");
-      if (onePage) {
-        // pages.html stacks every page in one document; a window shot shows
-        // the one page its locator names, as the app's window would.
-        await page.evaluate((keep) => {
-          for (const el of document.querySelectorAll("[data-preview]")) if (el.getAttribute("data-preview") !== keep) el.remove();
-        }, onePage[1]);
-        await page.waitForTimeout(100);
-      }
-      if (state.expectGlow) {
-        // The edge covers the window, above every dialog, and takes no
-        // click; the badge says the same in words.
-        const glow = await page.locator(".unsafe-glow").first().evaluate((el) => {
-          const r = el.getBoundingClientRect();
-          const cs = getComputedStyle(el);
-          const above = [...document.querySelectorAll(".modal-backdrop, .wizard-backdrop, .corner-cards")].every((o) => Number(getComputedStyle(o).zIndex || 0) < Number(cs.zIndex));
-          return { covers: r.left === 0 && r.top === 0 && r.width === window.innerWidth && r.height === window.innerHeight, clicks: cs.pointerEvents, shadow: cs.boxShadow, above };
-        });
-        if (!glow.covers || glow.clicks !== "none" || !glow.shadow.includes("inset") || !glow.above) throw new Error(`${state.name}: the Unsafe Mode edge is ${JSON.stringify(glow)}`);
-        const badge = (await page.locator(".sidebar .unsafe-badge").first().innerText()).trim();
-        if (badge !== (state.expectBadge ?? "Unsafe Mode")) throw new Error(`${state.name}: the sidebar's badge reads "${badge}"`);
-      }
-      if (state.scrollTo) {
-        await page.locator(state.scrollTo).first().scrollIntoViewIfNeeded();
-        await page.waitForTimeout(100);
-      }
-      if (state.expectSwitchLabel) {
-        const label = await page.locator(state.locator).locator('label:has(input[type="checkbox"])').last().innerText();
-        if (label.trim() !== state.expectSwitchLabel) throw new Error(`${state.name}: the switch reads "${label.trim()}"`);
-      }
-      if (state.expectDisabledSwitch) {
-        // The switch cannot go on while AGENTS.md has nowhere to go: the
-        // script says so, not only the shot.
-        const box = page.locator(state.locator).locator('input[type="checkbox"]').last();
-        if (await box.isEnabled()) throw new Error(`${state.name}: the switch is enabled with no project folder`);
-      }
-      if (state.name === "agent-install-coding-agent") {
-        const checked = await page.locator('.modal input[type="radio"]:checked').getAttribute("value").catch(() => null);
-        const label = await page.locator('.modal label.check-row:has(input:checked)').innerText();
-        if (!label.includes("Claude skill")) throw new Error(`${state.name}: the wizard did not open on the Claude skill (${label}, ${checked})`);
-      }
-      if (state.saveCustom) {
-        // The custom provider, its URL, a key and a model typed, then
-        // Save: the mock stores the key and refuses the save.
-        await page.getByRole("radio", { name: "Custom endpoint (OpenAI-compatible)" }).click();
-        await page.locator('input[placeholder="https://llm.example.net/v1"]').fill("llm.example.net/v1");
-        await page.locator('input[type="password"]').first().fill("sk-preview-key");
-        await page.locator('input[placeholder^="pick one with Get models"]').fill("qwen3.8-flash");
-        await page.getByRole("button", { name: "Save provider settings" }).click();
-        await page.waitForTimeout(300);
-        // The refusal shown, and the key kept: the field says it is stored
-        // and is empty, so nothing asks for it again.
-        const text = await page.locator(".wizard").innerText();
-        if (!text.includes("the base URL must be an absolute http(s) URL")) throw new Error(`${state.name}: the refusal is not shown`);
-        const key = page.locator('input[type="password"]').first();
-        const ph = await key.getAttribute("placeholder");
-        const typed = await key.inputValue();
-        if (!ph?.startsWith("stored on this machine") || typed !== "") throw new Error(`${state.name}: the key field reads "${ph}" / "${typed}"`);
-      }
-      if (state.prepare) {
-        // Prepare images now, then a look at the foot: held while the
-        // mock's pull runs, released once it ends or is refused. The
-        // script says which, so the shot is not the only record.
-        await page.getByRole("button", { name: "Prepare images now" }).click();
-        await page.waitForTimeout(state.prepare === "held" ? 300 : 1200);
-        const foot = await page.locator(".wizard-foot button").evaluateAll((bs) => bs.map((b) => `${b.textContent.trim()}:${b.disabled ? "disabled" : "enabled"}`));
-        console.log(`  wizard-foot (${state.prepare}): ${foot.join(" ")}`);
-        const want = state.prepare === "held" ? ":disabled" : ":enabled";
-        if (!foot.every((f) => f.endsWith(want))) throw new Error(`a wizard-foot button is not ${want.slice(1)} in state ${state.name}`);
-      }
-      if (state.getModels) {
-        // The listing needs a key typed and the button pressed, as a
-        // person would; the mock answers by the hash.
-        await page.locator('input[type="password"]').first().fill("sk-ant-api03-preview");
-        await page.getByRole("button", { name: "Get models" }).click();
-        await page.waitForTimeout(300);
-      }
-      const file = path.join(outDir, `${state.name}-${scheme}.png`);
-      const modal = page.locator(state.locator ?? ".modal").first();
-      await (state.window ? page : (await modal.count()) ? modal : page).screenshot({ path: file });
-      console.log(`${file}  — ${state.note}`);
       await page.close();
     }
-    await ctx.close();
-  }
-  await browser.close();
+  };
+  await Promise.all(Array.from({ length: jobs }, shootQueue));
 } finally {
-  vite.kill("SIGTERM");
+  await browser.close();
+}
+if (failures.length) {
+  console.error(`${failures.length} failed: ${failures.join(", ")}`);
+  process.exitCode = 1;
+}
+
+// drawn waits until the page has nothing left to do. The network going quiet
+// is not that: on a busy machine it does while the page is still being put
+// together.
+function drawn(page) {
+  return page.evaluate(() => new Promise((done) => requestIdleCallback(() => requestAnimationFrame(() => requestIdleCallback(() => done(), { timeout: 10_000 })), { timeout: 10_000 })));
+}
+
+async function shoot(page, state, scheme) {
+  // A window shot is taken at a window's size: the Unsafe Mode edge is
+  // the window's, and the default viewport is as tall as a long panel.
+  if (state.window) await page.setViewportSize({ width: 1180, height: 760 });
+  // width: a narrower window than the default, for a layout check at
+  // the narrowest width a page is meant to hold.
+  if (state.width) await page.setViewportSize({ width: state.width, height: 900 });
+  await page.goto(base + state.url, { waitUntil: "networkidle" });
+  await drawn(page);
+  // The panel fills itself from the mocked bindings and the scripted
+  // log; a beat is enough for both.
+  await page.waitForTimeout(500);
+  if (state.openAdvanced) {
+    await page.locator("details.advanced > summary").first().click();
+    await page.waitForTimeout(200);
+  }
+  // A field filled first, as a person would type it.
+  for (const [sel, val] of state.fill ?? []) {
+    await page.locator(sel).first().fill(val);
+  }
+  for (const [sel, val] of state.select ?? []) {
+    await page.locator(sel).first().selectOption(val);
+  }
+  // A state behind a click — a tab, a wizard's next step — or a few in
+  // order (click as a list: Run, then Run details) is reached the way a
+  // person reaches it.
+  for (const sel of [state.click ?? []].flat()) {
+    await page.locator(sel).first().click();
+    await page.waitForTimeout(400);
+  }
+  // contextClick: a right-click, as a person opens a context menu;
+  // focusPress: [selector, key], the element focused and the key
+  // pressed, as a keyboard user reaches the same menu.
+  if (state.contextClick) {
+    await page.locator(state.contextClick).first().click({ button: "right" });
+    await page.waitForTimeout(300);
+  }
+  if (state.focusPress) {
+    await page.locator(state.focusPress[0]).first().focus();
+    await page.keyboard.press(state.focusPress[1]);
+    await page.waitForTimeout(300);
+  }
+  // drag: [from, to], a press on the first element's middle, moved in
+  // steps onto the second's, and released, as a person drags with a
+  // mouse; dragBy: [selector, dx, dy], the same by an offset.
+  const dragPath = async (x0, y0, x1, y1) => {
+    await page.mouse.move(x0, y0);
+    await page.mouse.down();
+    for (let i = 1; i <= 12; i++) await page.mouse.move(x0 + ((x1 - x0) * i) / 12, y0 + ((y1 - y0) * i) / 12);
+    await page.waitForTimeout(150);
+    await page.mouse.up();
+    await page.waitForTimeout(400);
+  };
+  const middle = async (sel) => {
+    const loc = page.locator(sel).first();
+    await loc.scrollIntoViewIfNeeded();
+    const b = await loc.boundingBox();
+    if (!b) throw new Error(`${state.name}: nothing to drag at ${sel}`);
+    return [b.x + b.width / 2, b.y + b.height / 2];
+  };
+  if (state.drag) {
+    const [x0, y0] = await middle(state.drag[0]);
+    const [x1, y1] = await middle(state.drag[1]);
+    await dragPath(x0, y0, x1, y1);
+  }
+  if (state.dragBy) {
+    await page.locator(state.dragBy[0]).first().hover({ force: true });
+    const [x0, y0] = await middle(state.dragBy[0]);
+    await dragPath(x0, y0, x0 + state.dragBy[1], y0 + state.dragBy[2]);
+  }
+  // thenClick: a click made after those, on what they opened.
+  for (const sel of [state.thenClick ?? []].flat()) {
+    await page.locator(sel).first().click();
+    await page.waitForTimeout(300);
+  }
+  // type: text typed into an element once the clicks are done, as a
+  // person types it, then wait: a pause for the page's own timers (the
+  // Cloud Voice page's 5-second refresh).
+  for (const [sel, text] of state.type ?? []) {
+    await page.locator(sel).first().click();
+    await page.keyboard.press("End");
+    await page.keyboard.type(text);
+  }
+  // finallyClick: a click made once the typing is done, on a button the
+  // typed text enabled.
+  for (const sel of [state.finallyClick ?? []].flat()) {
+    await page.locator(sel).first().click();
+    await page.waitForTimeout(300);
+  }
+  if (state.wait) await page.waitForTimeout(state.wait);
+  // expectSelector: an element that must show, waited for, since it may
+  // arrive with a chunk loaded by import() (the voice editor).
+  for (const sel of [state.expectSelector ?? []].flat()) {
+    await page.locator(sel).first().waitFor({ timeout: 5000 }).catch(() => {
+      throw new Error(`${state.name}: nothing matches ${sel}`);
+    });
+  }
+  // expectText may name several sentences, each of which must show.
+  for (const want of [state.expectText ?? []].flat()) {
+    const text = await page.locator(state.locator ?? "body").innerText();
+    if (!text.includes(want)) throw new Error(`${state.name}: the page does not show "${want}"`);
+  }
+  // expectNoText: a sentence that must not show anywhere, such as a line
+  // of another run's log.
+  for (const unwanted of [state.expectNoText ?? []].flat()) {
+    const text = await page.locator(state.locator ?? "body").innerText();
+    if (text.includes(unwanted)) throw new Error(`${state.name}: the page shows "${unwanted}"`);
+  }
+  if (state.expectNone) {
+    // Agent output makes no markup of its own.
+    const n = await page.locator(state.expectNone).count();
+    if (n !== 0) throw new Error(`${state.name}: ${n} element(s) matching ${state.expectNone}`);
+  }
+  if (state.expectDisabledButton) {
+    // A blocker greys the button; the script says so, not only the shot.
+    const b = page.locator(".modal").getByRole("button", { name: state.expectDisabledButton }).first();
+    if (await b.isEnabled()) throw new Error(`${state.name}: ${state.expectDisabledButton} is enabled with a blocker showing`);
+  }
+  if (state.expectPlaceholder) {
+    // The task field's placeholder is the author's.
+    const ph = await page.locator(".run-step textarea").first().getAttribute("placeholder");
+    if (ph !== state.expectPlaceholder) throw new Error(`${state.name}: the task placeholder reads "${ph}"`);
+  }
+  if (state.expectLinks) {
+    // Exactly these links, and nothing else a click could follow.
+    const hrefs = await page.locator(`${state.linksIn ?? ".run-step"} a[href]`).evaluateAll((as) => as.map((a) => a.getAttribute("href")));
+    if (JSON.stringify(hrefs) !== JSON.stringify(state.expectLinks)) throw new Error(`${state.name}: links ${JSON.stringify(hrefs)}`);
+  }
+  if (state.expectBlocker) {
+    // The line above Run is the same condition the button reads.
+    const line = await page.locator(".run-blockers").innerText();
+    if (!line.includes(state.expectBlocker)) throw new Error(`${state.name}: the line above Run reads "${line}"`);
+    if (state.expectRunDisabled) {
+      const run = page.getByRole("button", { name: /^Run$|^Start session$/ }).first();
+      if (await run.isEnabled()) throw new Error(`${state.name}: Run is enabled with a blocker showing`);
+    }
+  }
+  if (state.expectNoBlocker) {
+    if (await page.locator(".run-blockers").count() !== 0) throw new Error(`${state.name}: a blocker line is showing`);
+    if (state.expectRunEnabled && !(await page.getByRole("button", { name: /^Run$/ }).first().isEnabled())) throw new Error(`${state.name}: Run is disabled with nothing missing`);
+  }
+  if (state.expectDisabledSubmitOnly) {
+    const box = page.locator('[data-preview="build"] .build-summary');
+    if (await box.getByRole("button", { name: "Submit", exact: true }).isEnabled()) throw new Error(`${state.name}: Submit is enabled with a public rule failing`);
+    if (!(await box.getByRole("button", { name: "Install", exact: true }).isEnabled())) throw new Error(`${state.name}: Install waits for a rule only a submission needs`);
+  }
+  if (state.expectDisabledSummarySubmit) {
+    for (const name of ["Submit", "Install"]) {
+      const b = page.locator('[data-preview="build"] .build-summary').getByRole("button", { name, exact: true });
+      if (await b.isEnabled()) throw new Error(`${state.name}: ${name} is enabled with a rule still failing`);
+    }
+  }
+  if (state.expectCollapsed) {
+    if (await page.locator(state.expectCollapsed).first().getAttribute("open") !== null) throw new Error(`${state.name}: ${state.expectCollapsed} is open with nothing chosen`);
+  }
+  if (state.expectChecked) {
+    if (!(await page.locator(state.expectChecked).first().isChecked())) throw new Error(`${state.name}: ${state.expectChecked} is not checked`);
+  }
+  if (state.expectOrder) {
+    // The order of a set of elements, read from the page, not the
+    // picture (the Build start page's ways in). One
+    // [selector, texts] pair, or a list of them.
+    const pairs = Array.isArray(state.expectOrder[0]) ? state.expectOrder : [state.expectOrder];
+    for (const [sel, want] of pairs) {
+      const got = (await page.locator(sel).allInnerTexts()).map((t) => t.trim());
+      if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`${state.name}: ${sel} reads ${got.join(" | ")}, not ${want.join(" | ")}`);
+    }
+  }
+  if (state.expectCount) {
+    const [sel, want] = state.expectCount;
+    const n = await page.locator(sel).count();
+    if (n !== want) throw new Error(`${state.name}: ${n} element(s) match ${sel}, not ${want}`);
+  }
+  if (state.expectNoHScroll) {
+    // The page and the card draw no horizontal scroll: nothing is wider
+    // than the box that holds it.
+    const wide = await page.evaluate((sel) => {
+      const els = [document.documentElement, ...document.querySelectorAll(sel)];
+      // A box that cuts its own text (a name held to two lines, text for a
+      // screen reader alone) scrolls nothing.
+      return els.filter((el) => el.scrollWidth > el.clientWidth + 1 && !["hidden", "clip"].includes(getComputedStyle(el).overflowX)).map((el) => `${el.tagName}.${el.className}`);
+    }, state.expectNoHScroll);
+    if (wide.length) throw new Error(`${state.name}: wider than its box: ${wide.join(", ")}`);
+  }
+  if (state.expectFocused) {
+    const ok = await page.evaluate((sel) => document.activeElement?.matches(sel) ?? false, state.expectFocused);
+    if (!ok) throw new Error(`${state.name}: the focus is not on ${state.expectFocused}`);
+  }
+  if (state.expectMinWidth) {
+    // A layout check, not only a picture: every matching element keeps
+    // at least this width (a recap value squeezed
+    // to one letter a line).
+    const [sel, min] = state.expectMinWidth;
+    const widths = await page.locator(sel).evaluateAll((els) => els.map((el) => el.getBoundingClientRect().width));
+    if (widths.length === 0) throw new Error(`${state.name}: nothing matches ${sel}`);
+    const narrow = widths.filter((w) => w < min);
+    if (narrow.length) throw new Error(`${state.name}: ${narrow.length} of ${widths.length} ${sel} narrower than ${min}px (${narrow.map((w) => Math.round(w)).join(", ")})`);
+  }
+  if (state.expectInside) {
+    // A layout check: the first element lies wholly inside the second's
+    // box, as drawn, with nothing scrolled (a card's composer pushed
+    // into the card's hidden overflow fails it).
+    const [inner, outer] = state.expectInside;
+    const boxes = await page.evaluate(([i, o]) => {
+      const a = document.querySelector(i)?.getBoundingClientRect();
+      const b = document.querySelector(o)?.getBoundingClientRect();
+      return a && b ? { a: [a.top, a.bottom, a.left, a.right], b: [b.top, b.bottom, b.left, b.right] } : null;
+    }, [inner, outer]);
+    if (!boxes) throw new Error(`${state.name}: nothing matches ${inner} or ${outer}`);
+    const [at, ab, al, ar] = boxes.a;
+    const [bt, bb, bl, br] = boxes.b;
+    if (at < bt - 0.5 || ab > bb + 0.5 || al < bl - 0.5 || ar > br + 0.5) {
+      throw new Error(`${state.name}: ${inner} (${boxes.a.map(Math.round).join(",")}) is not inside ${outer} (${boxes.b.map(Math.round).join(",")})`);
+    }
+  }
+  if (state.expectValue) {
+    const [sel, want] = state.expectValue;
+    const got = await page.locator(sel).first().inputValue();
+    if (got !== want) throw new Error(`${state.name}: ${sel} holds "${got}", not "${want}"`);
+  }
+  if (state.expectOpened) {
+    // What the app asked the system browser to open, exactly: the
+    // harness's App.OpenExternal records each address.
+    const opened = await page.evaluate(() => window.__opened ?? []);
+    if (JSON.stringify(opened) !== JSON.stringify(state.expectOpened)) throw new Error(`${state.name}: opened ${JSON.stringify(opened)}, not ${JSON.stringify(state.expectOpened)}`);
+  }
+  if (state.expectDots) {
+    const n = await page.locator(".wizard-dot").count();
+    if (n !== state.expectDots) throw new Error(`${state.name}: ${n} step dots, not ${state.expectDots}`);
+  }
+  if (state.expectRunWhere !== undefined) {
+    // What the wizard wrote to Run defaults → Where to run: the harness's
+    // SettingsAPI.SetRunWhere records it.
+    const where = await page.evaluate(() => window.__runWhere ?? "");
+    if (where !== state.expectRunWhere) throw new Error(`${state.name}: Where to run is "${where}", not "${state.expectRunWhere}"`);
+  }
+  if (state.expectHomeAgent !== undefined) {
+    // The agent Home's card was given: the harness's HomeAPI.SetAgent
+    // records it on the body.
+    const agent = await page.evaluate(() => document.body.dataset.homeAgent ?? "");
+    if (agent !== state.expectHomeAgent) throw new Error(`${state.name}: Home's agent is "${agent}", not "${state.expectHomeAgent}"`);
+  }
+  if (state.expectFootDisabled) {
+    // The wizard's footer is held while the step's work is in flight.
+    const foot = await page.locator(".wizard-foot button").evaluateAll((bs) => bs.map((b) => `${b.textContent.trim()}:${b.disabled ? "held" : "live"}`));
+    if (foot.length === 0 || !foot.every((f) => f.endsWith(":held"))) throw new Error(`${state.name}: the footer is not held (${foot.join(" ")})`);
+  }
+  if (state.expectSection) {
+    // The route, not only the shot: which Settings page is showing.
+    const at = await page.locator('[data-preview="settings"] [data-settings-section]').first().getAttribute("data-settings-section");
+    if (at !== state.expectSection) throw new Error(`${state.name}: Settings shows "${at}", not "${state.expectSection}"`);
+  }
+  if (state.expectPart) {
+    // A part the link named is scrolled to: its top at the top of the
+    // view (less its scroll margin), or as near as a page that cannot
+    // scroll further allows. Merely "in view"
+    // passed a part near the top that the scroll never reached. Read
+    // after the page settles, since a section's own reads render its
+    // parts after the route changes.
+    // The tolerances are for rounding at a 1.5 device scale, not layout.
+    await page.waitForTimeout(400);
+    const where = await page.locator(`#settings-part-${state.expectPart}`).evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const margin = parseFloat(getComputedStyle(el).scrollMarginTop) || 0;
+      const s = document.scrollingElement;
+      const atBottom = s.scrollTop + window.innerHeight >= s.scrollHeight - 2;
+      return { off: Math.round(r.top - margin), atBottom, inView: r.top < window.innerHeight && r.bottom > 0 };
+    });
+    if (!where.inView || (Math.abs(where.off) > 4 && !where.atBottom)) throw new Error(`${state.name}: the part ${state.expectPart} is not scrolled to (${where.off}px from where it should be)`);
+  }
+  if (state.expectCards) {
+    const n = await page.locator('[data-preview="settings"] .settings-card').count();
+    if (n !== state.expectCards) throw new Error(`${state.name}: ${n} cards, not ${state.expectCards}`);
+  }
+  if (state.expectStatusLines !== undefined) {
+    // Only the registry's line, which reads no binding, is left.
+    const n = await page.locator('[data-preview="settings"] .settings-card-status').count();
+    if (n !== state.expectStatusLines) throw new Error(`${state.name}: ${n} status lines, not ${state.expectStatusLines}`);
+  }
+  if (state.expectUnsafeSwitch !== undefined) {
+    // The switch reads what Go says, not what was clicked.
+    const on = await page.locator('#settings-part-unsafe input[role="switch"]').isChecked();
+    if (on !== state.expectUnsafeSwitch) throw new Error(`${state.name}: the Unsafe Mode switch reads ${on ? "on" : "off"}`);
+  }
+  const onePage = state.window && /\[data-preview="(\w+)"\]/.exec(state.locator ?? "");
+  if (onePage) {
+    // pages.html stacks every page in one document; a window shot shows
+    // the one page its locator names, as the app's window would.
+    await page.evaluate((keep) => {
+      for (const el of document.querySelectorAll("[data-preview]")) if (el.getAttribute("data-preview") !== keep) el.remove();
+    }, onePage[1]);
+    await page.waitForTimeout(100);
+  }
+  if (state.expectGlow) {
+    // The edge covers the window, above every dialog, and takes no
+    // click; the badge says the same in words.
+    const glow = await page.locator(".unsafe-glow").first().evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const cs = getComputedStyle(el);
+      const above = [...document.querySelectorAll(".modal-backdrop, .wizard-backdrop, .corner-cards")].every((o) => Number(getComputedStyle(o).zIndex || 0) < Number(cs.zIndex));
+      return { covers: r.left === 0 && r.top === 0 && r.width === window.innerWidth && r.height === window.innerHeight, clicks: cs.pointerEvents, shadow: cs.boxShadow, above };
+    });
+    if (!glow.covers || glow.clicks !== "none" || !glow.shadow.includes("inset") || !glow.above) throw new Error(`${state.name}: the Unsafe Mode edge is ${JSON.stringify(glow)}`);
+    const badge = (await page.locator(".sidebar .unsafe-badge").first().innerText()).trim();
+    if (badge !== (state.expectBadge ?? "Unsafe Mode")) throw new Error(`${state.name}: the sidebar's badge reads "${badge}"`);
+  }
+  if (state.scrollTo) {
+    await page.locator(state.scrollTo).first().scrollIntoViewIfNeeded();
+    await page.waitForTimeout(100);
+  }
+  if (state.expectSwitchLabel) {
+    const label = await page.locator(state.locator).locator('label:has(input[type="checkbox"])').last().innerText();
+    if (label.trim() !== state.expectSwitchLabel) throw new Error(`${state.name}: the switch reads "${label.trim()}"`);
+  }
+  if (state.expectDisabledSwitch) {
+    // The switch cannot go on while AGENTS.md has nowhere to go: the
+    // script says so, not only the shot.
+    const box = page.locator(state.locator).locator('input[type="checkbox"]').last();
+    if (await box.isEnabled()) throw new Error(`${state.name}: the switch is enabled with no project folder`);
+  }
+  if (state.name === "agent-install-coding-agent") {
+    const checked = await page.locator('.modal input[type="radio"]:checked').getAttribute("value").catch(() => null);
+    const label = await page.locator('.modal label.check-row:has(input:checked)').innerText();
+    if (!label.includes("Claude skill")) throw new Error(`${state.name}: the wizard did not open on the Claude skill (${label}, ${checked})`);
+  }
+  if (state.saveCustom) {
+    // The custom provider, its URL, a key and a model typed, then
+    // Save: the mock stores the key and refuses the save.
+    await page.getByRole("radio", { name: "Custom endpoint (OpenAI-compatible)" }).click();
+    await page.locator('input[placeholder="https://llm.example.net/v1"]').fill("llm.example.net/v1");
+    await page.locator('input[type="password"]').first().fill("sk-preview-key");
+    await page.locator('input[placeholder^="pick one with Get models"]').fill("qwen3.8-flash");
+    await page.getByRole("button", { name: "Save provider settings" }).click();
+    await page.waitForTimeout(300);
+    // The refusal shown, and the key kept: the field says it is stored
+    // and is empty, so nothing asks for it again.
+    const text = await page.locator(".wizard").innerText();
+    if (!text.includes("The base URL must be an absolute http(s) URL")) throw new Error(`${state.name}: the refusal is not shown`);
+    const key = page.locator('input[type="password"]').first();
+    const ph = await key.getAttribute("placeholder");
+    const typed = await key.inputValue();
+    if (!ph?.startsWith("stored on this machine") || typed !== "") throw new Error(`${state.name}: the key field reads "${ph}" / "${typed}"`);
+  }
+  if (state.prepare) {
+    // Prepare images now, then a look at the foot: held while the
+    // mock's pull runs, released once it ends or is refused. The
+    // script says which, so the shot is not the only record.
+    await page.getByRole("button", { name: "Prepare images now" }).click();
+    await page.waitForTimeout(state.prepare === "held" ? 300 : 1200);
+    const foot = await page.locator(".wizard-foot button").evaluateAll((bs) => bs.map((b) => `${b.textContent.trim()}:${b.disabled ? "disabled" : "enabled"}`));
+    console.log(`  wizard-foot (${state.prepare}): ${foot.join(" ")}`);
+    const want = state.prepare === "held" ? ":disabled" : ":enabled";
+    if (!foot.every((f) => f.endsWith(want))) throw new Error(`a wizard-foot button is not ${want.slice(1)} in state ${state.name}`);
+  }
+  if (state.getModels) {
+    // The listing needs a key typed and the button pressed, as a
+    // person would; the mock answers by the hash.
+    await page.locator('input[type="password"]').first().fill("sk-ant-api03-preview");
+    await page.getByRole("button", { name: "Get models" }).click();
+    await page.waitForTimeout(300);
+  }
+  const file = path.join(outDir, `${state.name}-${scheme}.png`);
+  const modal = page.locator(state.locator ?? ".modal").first();
+  await drawn(page);
+  await (state.window ? page : (await modal.count()) ? modal : page).screenshot({ path: file });
+  console.log(`${file}  — ${state.note}`);
 }

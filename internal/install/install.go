@@ -32,6 +32,7 @@ import (
 	pkgarchive "github.com/blaktron/agentry/pkg/archive"
 	"github.com/blaktron/agentry/pkg/manifest"
 
+	"github.com/blaktron/agentry-cli/pkg/dirpublish"
 	"github.com/blaktron/agentry-cli/pkg/export"
 	"github.com/blaktron/agentry-cli/pkg/installed"
 	"github.com/blaktron/agentry-cli/pkg/runner/installdir"
@@ -463,12 +464,8 @@ func (e *Engine) prepare(ctx context.Context, regURL, ref, target, dir string, a
 		// Confirm, unscanned only behind acceptUnscanned — the plan carries
 		// the state either way.
 	default: // mismatch, unverifiable
-		hint := ""
-		if att.KeyRotated {
-			hint = " (the registry advertises signing key ids you have not pinned — re-pin deliberately if this rotation is expected)"
-		}
-		return nil, fmt.Errorf("attestation %s for %s/%s@%s: %s%s — refusing to install",
-			att.State, res.Namespace, res.Name, res.Version, att.Detail, hint)
+		return nil, fmt.Errorf("attestation %s for %s/%s@%s: %s — refusing to install",
+			att.State, res.Namespace, res.Name, res.Version, att.Detail)
 	}
 
 	// The resolve response's manifest is not covered by the digest or the
@@ -1029,7 +1026,7 @@ func exportAgentsMD(staging string, p Paths, m *manifest.Manifest, ns, version s
 		rel = p.Dest
 	}
 	updated := export.UpsertAgentsMDSection(existing, ns, m.Name, version, m.Summary, filepath.ToSlash(rel))
-	if err := os.WriteFile(p.AgentsMD, updated, 0o644); err != nil { //nolint:gosec // project doc, not a secret
+	if err := dirpublish.ReplaceFile(p.AgentsMD, updated, 0o644); err != nil {
 		return fmt.Errorf("write %s: %w", p.AgentsMD, err)
 	}
 	return nil
@@ -1160,46 +1157,7 @@ func removeMCPEntry(configPath, name string) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(configPath, append(out, '\n'), 0o644) //nolint:gosec // client config, not a secret
-}
-
-// removeAgentsMDSection drops the "## ns/name (…)" section from AGENTS.md,
-// using the same section-boundary rule as export.UpsertAgentsMDSection.
-func removeAgentsMDSection(docPath, ns, name string) error {
-	raw, err := os.ReadFile(docPath) //nolint:gosec // fixed doc name under the project dir
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil
-		}
-		return err
-	}
-	prefix := "## " + ns + "/" + name + " ("
-	lines := strings.Split(strings.TrimRight(string(raw), "\n"), "\n")
-	var out []string
-	changed := false
-	for i := 0; i < len(lines); {
-		if !strings.HasPrefix(lines[i], prefix) {
-			out = append(out, lines[i])
-			i++
-			continue
-		}
-		changed = true
-		j := i + 1
-		for j < len(lines) && !strings.HasPrefix(lines[j], "## ") {
-			j++
-		}
-		i = j
-	}
-	if !changed {
-		return nil
-	}
-	// Collapse the doubled blank line a removed middle section leaves.
-	doc := strings.Join(out, "\n")
-	for strings.Contains(doc, "\n\n\n") {
-		doc = strings.ReplaceAll(doc, "\n\n\n", "\n\n")
-	}
-	doc = strings.TrimRight(doc, "\n") + "\n"
-	return os.WriteFile(docPath, []byte(doc), 0o644) //nolint:gosec // project doc, not a secret
+	return dirpublish.ReplaceFile(configPath, append(out, '\n'), 0o644)
 }
 
 // UpdateInfo is one installed record's update-check result.

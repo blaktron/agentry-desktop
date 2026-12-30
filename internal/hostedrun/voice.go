@@ -2,7 +2,6 @@ package hostedrun
 
 import (
 	"fmt"
-	"strings"
 	"time"
 )
 
@@ -162,16 +161,14 @@ func DecideVoice(f VoiceFacts, job string) Offer {
 		return Offer{}
 	}
 	o := Offer{Offered: true}
-	switch {
-	case !f.Runs:
+	if !f.Runs {
 		o.Reason = "This registry does not run anything In Agentry, so the Voice Writer runs on this computer here."
-	case !f.ScopesKnown:
-		o.Reason = "This registry did not say what the stored token may do, so the app cannot tell whether it may start the Voice Writer."
-		o.Remedy = "Sign in again from Settings."
-	case !has(f.Scopes, ScopeRunWrite) || !has(f.Scopes, ScopeRunRead) || !has(f.Scopes, ScopeVoiceRead) || !has(f.Scopes, ScopeVoiceWrite):
-		o.Reason = "The token stored for this registry does not carry " + strings.Join([]string{ScopeRunRead, ScopeRunWrite, ScopeVoiceRead}, ", ") +
-			" and " + ScopeVoiceWrite + ", which the Voice Writer In Agentry needs. It was minted before this app asked for them."
-		o.Remedy = "Sign in again from Settings to mint a token that carries them."
+		return o
+	}
+	if o.Reason, o.Remedy = tokenGap(f.ScopesKnown, f.Scopes, "the Voice Writer", ScopeRunRead, ScopeRunWrite, ScopeVoiceRead, ScopeVoiceWrite); o.Reason != "" {
+		return o
+	}
+	switch {
 	case !f.StatusKnown:
 		o.Reason = "The registry did not answer whether it is taking hosted runs."
 		o.Remedy = "Try again, or run the Voice Writer on this computer."
@@ -186,8 +183,7 @@ func DecideVoice(f VoiceFacts, job string) Offer {
 		o.Remedy = "Edit your voice by hand, or run the Voice Writer on this computer for no credits; or upgrade to Pro."
 		o.Upgrade = true
 	case f.Active != nil:
-		o.Reason = "This account already has " + ActiveWhat(f.Active) + " In Agentry in flight. Agentry runs one at a time."
-		o.Remedy = "Wait for it to finish, or cancel it."
+		o.Reason, o.Remedy = accountBusy(f.Active)
 	default:
 		o.Available = true
 	}

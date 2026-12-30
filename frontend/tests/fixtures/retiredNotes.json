@@ -1,0 +1,42 @@
+[
+  {
+    "retiredAt": "",
+    "note": "signed by a retired key (the registry gives no retirement date)"
+  },
+  {
+    "retiredAt": "2026-09-20T10:00:00Z",
+    "note": "signed by a retired key (retired 2026-09-20)"
+  },
+  {
+    "retiredAt": "2026-09-20T23:30:00-05:00",
+    "note": "signed by a retired key (retired 2026-09-21)"
+  },
+  {
+    "retiredAt": "2026-09-20T00:30:00.250+02:00",
+    "note": "signed by a retired key (retired 2026-09-19)"
+  },
+  {
+    "retiredAt": "2026-09-20",
+    "note": "signed by a retired key (retired 2026-09-20)"
+  },
+  {
+    "retiredAt": "2026-02-30T10:00:00Z",
+    "note": "signed by a retired key (retired 2026-02-30T10:00:00Z)"
+  },
+  {
+    "retiredAt": "2026-09-20T10:00:00",
+    "note": "signed by a retired key (retired 2026-09-20T10:00:00)"
+  },
+  {
+    "retiredAt": "last\nweek",
+    "note": "signed by a retired key (retired lastweek)"
+  },
+  {
+    "retiredAt": "café",
+    "note": "signed by a retired key (retired caf)"
+  },
+  {
+    "retiredAt": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "note": "signed by a retired key (retired xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx)"
+  }
+]

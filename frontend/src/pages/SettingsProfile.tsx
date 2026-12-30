@@ -4,7 +4,7 @@ import * as app from "../../bindings/github.com/blaktron/agentry-desktop/interna
 import { Button, Card, ErrorBox, Input, Notice, fmtStorage } from "../ui";
 import { capsSentence } from "../usage";
 import {
-  bonusOf, changesPhrase, creditCount, creditNumber, creditsPhrase, dayOf, owedSentence, packBonus, packLabel, packPrice, runningPromo, tierLabel,
+  bonusOf, changesPhrase, creditCount, creditNumber, creditsPhrase, creditsThisCycle, dayOf, owedSentence, packBonus, packLabel, packPrice, runningPromo, tierLabel,
   topUpOffer,
 } from "../subscription";
 
@@ -338,7 +338,7 @@ function MemberView({ sub, runs, onOpen }: { sub: app.SubscriptionView; runs?: a
         </p>
         <dl className="profile-facts">
           <Row label="The pool">
-            {sub.unmetered ? "not metered: nothing is debited" : `${creditsPhrase(sub)} this cycle; resets on ${dayOf(sub.periodEnd)}`}
+            {sub.unmetered ? "not metered: nothing is debited" : `${creditsThisCycle(sub)}; resets on ${dayOf(sub.periodEnd)}`}
           </Row>
           <Row label="A submission costs">{creditCount(sub.submissionCost)}, spent when the registry accepts it</Row>
           <Row label="Private QuickAgents">{privateAgentsPhrase(sub.privateAgents)}</Row>

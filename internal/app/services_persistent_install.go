@@ -13,6 +13,7 @@ import (
 	"github.com/blaktron/agentry-cli/pkg/runner/localrun"
 	"github.com/blaktron/agentry-cli/pkg/runner/persistent"
 	"github.com/blaktron/agentry-cli/pkg/runner/policy"
+	clivalidate "github.com/blaktron/agentry-cli/pkg/validate"
 
 	"github.com/blaktron/agentry-desktop/internal/install"
 )
@@ -119,8 +120,10 @@ func (p *PersistentAPI) installRelease(reg, ref string) (*PersistentAgentView, e
 // before the person is asked: a release that does not declare the
 // persistent mode, a built-in's reference, a runner policy that allows no
 // persistent release, a release that declares files or a target host
-// (which a persistent agent is never given) or names an image server or a
-// mail provider this build does not carry. A running agent takes a new
+// (which a persistent agent is never given), one that is only ever a
+// persistent agent and declares MCP servers (its servers are the ones on its
+// roster), or one that names an image server or a mail provider this build
+// does not carry. A running agent takes a new
 // version at its next turn; one still starting is waited for.
 func (p *PersistentAPI) persistentInstallable(home string, m *manifest.Manifest) error {
 	ref := m.Namespace + "/" + m.Name
@@ -138,6 +141,9 @@ func (p *PersistentAPI) persistentInstallable(home string, m *manifest.Manifest)
 	}
 	if len(m.Capabilities.TargetHosts) > 0 {
 		return fmt.Errorf("%s declares a target host, which a persistent agent is never given: a target host is named in a run's intake", ref)
+	}
+	if clivalidate.PersistentServers(m) != nil {
+		return fmt.Errorf("%s declares MCP servers (%s), and a persistent agent is given only those on its roster: its publisher takes them out of the manifest, and you add each to the agent once it is installed", ref, clivalidate.RunServers(m))
 	}
 	if err := localrun.CheckPersistentNames(m.Capabilities.Persistent); err != nil {
 		return fmt.Errorf("%s cannot run on this version of Agentry: %w", ref, err)
@@ -168,8 +174,8 @@ func declaresFiles(a manifest.FSAccess) bool { return !a.IsZero() && a.Mode != m
 
 // persistentInstallText is the one consent of a persistent install: the
 // registry it comes from, its provenance when that needs accepting, what a persistent
-// agent keeps, what this version may do (on an update, what it adds), its
-// persona, the knowledge it ships and its subagents, each with the version
+// agent keeps, what this version may do (on an update, what it adds), the
+// MCP servers it declares for its runs and is not given here, its persona, the knowledge it ships and its subagents, each with the version
 // it is pinned to and that version's own reach.
 func persistentInstallText(plan *install.Plan, m *manifest.Manifest, pins []persistent.SubagentPin) string {
 	var b strings.Builder
@@ -187,13 +193,20 @@ func persistentInstallText(plan *install.Plan, m *manifest.Manifest, pins []pers
 			b.WriteString("  • " + w + "\n")
 		}
 	}
+	// The servers a release declares are its runs': what they reach is no
+	// part of what the agent may do.
+	own := *plan
+	own.ServerReach = nil
 	lines := persistentKeyLines(m.Capabilities.Persistent)
-	lines = append(lines, declaredLines(plan)...)
+	lines = append(lines, declaredLines(&own)...)
 	if len(lines) > 0 {
 		b.WriteString("\nIt may:\n")
 		for _, l := range lines {
 			b.WriteString("  • " + l + "\n")
 		}
+	}
+	if names := clivalidate.RunServers(m); names != "" {
+		b.WriteString("\nIt is not given the MCP servers it declares for its runs (" + names + "): add each to it once it is installed.\n")
 	}
 	if pr := m.Persona; pr != nil {
 		lock := "you may rename it and replace its personality"

@@ -7,6 +7,9 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/blaktron/agentry-cli/pkg/runner/engine"
+	"github.com/blaktron/agentry-cli/pkg/runner/receipt"
+
 	"github.com/blaktron/agentry-desktop/internal/run"
 )
 
@@ -77,6 +80,22 @@ func TestARunThatEndsWithNoResultSaysWhy(t *testing.T) {
 	}
 	got := ended.all()
 	if len(got) != 1 || got[0].RunID != "ab12cd34" || got[0].Result != nil || got[0].Error != "the engine would not start" {
+		t.Fatalf("end events %+v", got)
+	}
+}
+
+// A run refused before the engine started, whose error names a reason, ends
+// with that reason beside the error, for a page that only followed it.
+func TestARefusedRunEndsWithItsReason(t *testing.T) {
+	r := flowAPI(t, func(context.Context, run.Request, io.Writer) (*run.Result, error) {
+		return nil, engine.Classify(engine.ExitPolicy, receipt.WithReason(errors.New("refused by policy"), receipt.ReasonExecNotProvided, "", "git"))
+	})
+	ended := captureEnded(t, r)
+	if _, err := r.runAgent(runHooks{}, "https://r.example", "acme/agent@1.0.0", "task", nil, "", nil, 0, -1, false, nil, false, false, nil, false, nil, nil, nil, "", ""); err == nil {
+		t.Fatal("a run Go starts itself lost its error")
+	}
+	got := ended.all()
+	if len(got) != 1 || got[0].Error != "refused by policy" || got[0].Result == nil || got[0].Result.Reason == nil || got[0].Result.Reason.Code != receipt.ReasonExecNotProvided {
 		t.Fatalf("end events %+v", got)
 	}
 }

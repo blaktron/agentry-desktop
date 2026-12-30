@@ -283,6 +283,7 @@ func recordScheduledRun(app *App, name, ref string, f runhost.ScheduleFire, star
 	}
 	if res.Status != "ok" {
 		e.Outcome, e.ExitClass, e.Cause = runhistory.OutcomeError, res.ExitClass, fmt.Sprintf("on runhost %s: %s", name, res.Error)
+		e.Reason = res.Reason.Clean()
 	}
 	app.noticed(localEntry(e, ref), true)
 	record(e)

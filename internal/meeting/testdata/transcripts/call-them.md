@@ -20,7 +20,7 @@ speakers:
 language: en
 language_profile: english
 model: small.en-q5_1
-transcriber: whisper.cpp v1.9.5, voice detection silero-v6.2.0
+transcriber: whisper.cpp v1.9.6, voice detection silero-v6.2.0
 far_side: app
 echo: dedupe-text
 output_device: unknown

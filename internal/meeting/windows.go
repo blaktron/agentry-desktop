@@ -174,12 +174,16 @@ func (m *Manager) Arm(w Window, lead, tail time.Duration) (Window, error) {
 // for a call already going then, and when it closes, which ends a
 // recording made in it.
 func (m *Manager) watchWindow(w Window) {
+	after := m.after
+	if after == nil {
+		after = func(d time.Duration, f func()) { time.AfterFunc(d, f) }
+	}
 	now := m.now()
 	if d := w.Opens.Sub(now); d > 0 {
-		time.AfterFunc(d, m.consider)
+		after(d, m.consider)
 	}
 	if d := w.Closes.Sub(now); d > 0 {
-		time.AfterFunc(d, func() { m.windowClosed(w.ID) })
+		after(d, func() { m.windowClosed(w.ID) })
 	}
 }
 

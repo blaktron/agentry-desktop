@@ -593,6 +593,9 @@ type Result struct {
 	ExitClass string
 	Stage     string
 	Reason    *receipt.Reason
+	// IdleEndSeconds is the idle timeout that ended a chat, 0 for a run and
+	// for a chat that ended any other way (Session.End sets it).
+	IdleEndSeconds int
 	// SavedModel is the saved model the run was on, as its receipt names
 	// it; nil for a run on a policy with no saved model.
 	SavedModel *receipt.SavedModel
@@ -742,14 +745,20 @@ func prepare(ctx context.Context, req Request, logw io.Writer, mode manifest.Mod
 		var refuseErr error
 		vulnLine, refuseErr = mcpvuln.Verdict(statuses, req.Registry, mcpvuln.WayThrough{Unsafe: req.Unsafe, Consented: req.AllowVulnerableMCP, PolicyAllows: pol.MCPServers.AllowVulnerable})
 		if refuseErr != nil {
-			return nil, refuseErr
+			var refusing []string
+			for _, s := range statuses {
+				if s.Refuses() {
+					refusing = append(refusing, s.Server)
+				}
+			}
+			return nil, engine.Classify(engine.ExitPolicy, receipt.WithReason(refuseErr, receipt.ReasonMCPVulnerable, "", refusing...))
 		}
 		// Let through in Unsafe Mode: the run is an Unsafe Mode run
 		// whatever its plan's exec line says.
 		unsafeServer = slices.ContainsFunc(statuses, mcpinstall.VulnStatus.Refuses)
 		resolvedServers, err = ensureServerResolutions(ctx, logw, serversDir, pol, m)
 		if err != nil {
-			return nil, err
+			return nil, engine.Classify(engine.ExitVerify, err)
 		}
 		serverSpecs = mcpinstall.Specs(resolvedServers, m.Capabilities.MCPServers, pol.Images)
 	}
@@ -835,7 +844,7 @@ func prepare(ctx context.Context, req Request, logw io.Writer, mode manifest.Mod
 		// builds too.
 		if err := mcpinstall.EnsureInstalled(ctx, docker, resolvedServers, serversDir,
 			pol.MCPRegistries, pol.Images, pol.Docker, logw); err != nil {
-			return nil, fmt.Errorf("mcp servers: %w", err)
+			return nil, engine.Classify(engine.ExitGateway, fmt.Errorf("mcp servers: %w", err))
 		}
 	}
 	releasePrepare()
@@ -1064,6 +1073,25 @@ func Run(ctx context.Context, req Request, logw io.Writer) (*Result, error) {
 	return resultFromEnvelope(env, p.plan), nil
 }
 
+// Refused is what a run says of itself when it was refused before the engine
+// started, so there is no envelope: the class and the reason its error
+// carries, with no folder and no receipts, since it wrote none. nil when the
+// error names no reason, which the error's own words then stand for.
+func Refused(runID, ref string, err error) *Result {
+	reason := receipt.ReasonOf(err)
+	if reason == nil {
+		return nil
+	}
+	code := engine.ExitCLI
+	var ce *engine.ClassifiedError
+	if errors.As(err, &ce) {
+		code = ce.Code
+	}
+	return &Result{
+		Status: "error", ExitCode: code, ExitClass: receipt.ExitClassName(code), Error: err.Error(), RunID: runID, Ref: ref, Reason: reason,
+	}
+}
+
 // resultFromEnvelope flattens the envelope; the failure classes ride in
 // Status/ExitCode/Error so the frontend renders them instead of a
 // rejected promise losing the receipt paths.
@@ -1264,6 +1292,12 @@ func verifyRunAttestation(ctx context.Context, sig *Signature, archiveDigest str
 	switch att.State {
 	case trust.StateVerified:
 		_, _ = fmt.Fprintf(logw, "attestation: verified (key %s)\n", att.KeyID)
+		if note := att.RetiredNote(); note != "" {
+			_, _ = fmt.Fprintf(logw, "  %s\n", note)
+		}
+		if att.HandedOver != "" {
+			_, _ = fmt.Fprintln(logw, "note: "+att.HandedOver)
+		}
 		return receipt.Attestation{State: trust.StateVerified, KeyID: att.KeyID, Verified: true}, nil
 	case trust.StateUnsigned:
 		if !acceptUnsigned {
@@ -1278,12 +1312,8 @@ func verifyRunAttestation(ctx context.Context, sig *Signature, archiveDigest str
 		_, _ = fmt.Fprintf(logw, "warning: unscanned — running %s, which the registry admitted without a scan, because it was explicitly accepted; the run is marked unscanned in its receipts\n", sig.Ref)
 		return receipt.Attestation{State: trust.StateUnscanned, Consent: receipt.ConsentAllowUnscanned}, nil
 	default:
-		hint := ""
-		if att.KeyRotated {
-			hint = " (the registry advertises signing key ids you have not pinned — re-pin deliberately if this rotation is expected)"
-		}
-		return receipt.Attestation{}, fmt.Errorf("attestation %s for %s: %s%s — refusing to run",
-			att.State, sig.Ref, att.Detail, hint)
+		return receipt.Attestation{}, fmt.Errorf("attestation %s for %s: %s — refusing to run",
+			att.State, sig.Ref, att.Detail)
 	}
 }
 
@@ -1384,11 +1414,13 @@ func ensurePlan(logw io.Writer, home string, m *manifest.Manifest, meta *install
 		Unsafe:       unsafe,
 	}, planDir)
 	if err != nil {
+		// The CLI's own classes: the policy refused the release, or it could
+		// not be compiled.
 		var refusal *compile.PolicyRefusal
 		if errors.As(err, &refusal) {
-			return nil, "", err
+			return nil, "", engine.Classify(engine.ExitPolicy, err)
 		}
-		return nil, "", fmt.Errorf("compile run plan: %w", err)
+		return nil, "", engine.Classify(engine.ExitCompile, fmt.Errorf("compile run plan: %w", err))
 	}
 	return plan, planDir, nil
 }

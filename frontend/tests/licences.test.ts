@@ -75,8 +75,12 @@ test("the committed notices file reads as the seven sections the page lists, non
       "7. System libraries (Linux and macOS)",
     ],
   );
-  assert.ok(n.sections[5].body.includes("whisper.cpp v1.9.5 (MIT)"), "the transcriber's licence is given");
-  assert.ok(n.sections[5].body.includes("sherpa-onnx v2.0.1 (Apache-2.0)"), "the speaker separation's licence is given");
+  const sidecars: { name: string; version: string; spdx: string }[] = JSON.parse(
+    readFileSync(new URL("../../scripts/notices/sidecars/sidecars.json", import.meta.url), "utf8"),
+  );
+  for (const s of sidecars.filter((s) => s.name === "whisper.cpp" || s.name === "sherpa-onnx")) {
+    assert.ok(n.sections[5].body.includes(`${s.name} ${s.version} (${s.spdx})`), `the licence of ${s.name} is given`);
+  }
   for (const s of n.sections) assert.ok(s.body.length > 100, `${s.title} is empty`);
   assert.ok(licenceCount(n.sections[0].body) > 5, "the interface packages carry licence blocks");
   assert.ok(n.sections[0].body.includes("pdfjs-dist"));

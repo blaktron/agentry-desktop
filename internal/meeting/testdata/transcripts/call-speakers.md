@@ -23,13 +23,13 @@ speakers:
 language: en
 language_profile: english
 model: small.en-q5_1
-transcriber: whisper.cpp v1.9.5, voice detection silero-v6.2.0
+transcriber: whisper.cpp v1.9.6, voice detection silero-v6.2.0
 far_side: app
 echo: dedupe-text
 output_device: unknown
 diarization: done
 speaker_count: estimated
-diarizer: sherpa-onnx v2.0.1, segmentation pyannote 3.0, voice embedding NeMo TitaNet small
+diarizer: sherpa-onnx v2.0.3, segmentation pyannote 3.0, voice embedding NeMo TitaNet small
 ---
 
 # Meeting 2026-11-03 15:00

@@ -18,6 +18,7 @@ import (
 	"github.com/blaktron/agentry-cli/pkg/configdir"
 	"github.com/blaktron/agentry-cli/pkg/installed"
 	"github.com/blaktron/agentry-cli/pkg/runner/installdir"
+	"github.com/blaktron/agentry-cli/pkg/runner/localinstall"
 	"github.com/blaktron/agentry-cli/pkg/runner/policy"
 	"github.com/blaktron/agentry/pkg/manifest"
 
@@ -302,6 +303,26 @@ func TestContractDialogNamesShippedKnowledge(t *testing.T) {
 	}
 }
 
+// The consent dialog names the skills a release ships, in the CLI's words and
+// after its knowledge; a release that ships none has no such line.
+func TestContractDialogNamesShippedSkills(t *testing.T) {
+	plan := &install.Plan{Namespace: "acme", Name: "demo", Version: "1.0.0", NeedsCapabilityConfirm: true,
+		Capabilities: installed.CapSnapshot{EgressHosts: []string{"api.example.com"}, Knowledge: []string{"notes"}, Skills: true}}
+	if got := contractConsentText(plan, nil); !strings.Contains(got, "  • knowledge: ships notes\n  • skills: the skills it ships\n") {
+		t.Fatalf("dialog:\n%s", got)
+	}
+	plan.Capabilities.Skills = false
+	if got := contractConsentText(plan, nil); strings.Contains(got, "skills") {
+		t.Fatalf("a release with no skills names some:\n%s", got)
+	}
+	next := installed.Snapshot(manifest.Capabilities{Skills: true})
+	d := installed.DiffCapabilities(installed.Snapshot(manifest.Capabilities{}), next)
+	update := &install.Plan{Namespace: "acme", Name: "demo", Version: "1.1.0", PrevVersion: "1.0.0", RequiresWidenedConfirm: d.HasWidened(), Diff: &d, Capabilities: next}
+	if got := contractConsentText(update, nil); !strings.Contains(got, "widens what it may do:\n  • adds skills: the skills it ships\n") {
+		t.Fatalf("update dialog:\n%s", got)
+	}
+}
+
 // The consent dialog names a target host and a browser, either of which asks
 // for it alone, in the CLI's words.
 func TestContractDialogNamesATargetHostAndABrowser(t *testing.T) {
@@ -351,5 +372,16 @@ func TestContractDialogNamesTheServersReach(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Errorf("dialog:\n%s\nwant %q", got, want)
 		}
+	}
+}
+
+// An install from a folder on this computer names the skills the folder
+// ships in its consent, as a registry's release does.
+func TestTheLocalInstallDialogNamesShippedSkills(t *testing.T) {
+	m := &manifest.Manifest{Namespace: "local", Name: "demo", Version: "1.0.0"}
+	m.Capabilities.Skills = true
+	got := localInstallConsentText(&localinstall.Staged{Manifest: m}, nil, "/home/me/demo")
+	if !strings.Contains(got, "Version 1.0.0 declares:\n  • skills: the skills it ships\n") {
+		t.Fatalf("dialog:\n%s", got)
 	}
 }

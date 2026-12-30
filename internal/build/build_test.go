@@ -745,6 +745,112 @@ func TestPublishLeavesAPrivateAgentAloneWhenTheSubmissionIsRefused(t *testing.T)
 	}
 }
 
+// newAgentRegistry serves a registry that has no acme/hello-build, creates
+// it, answers its first upload with status and body, and answers a delete
+// with deleteStatus. calls lists what reached it after the lookup.
+func newAgentRegistry(t *testing.T, status int, body string, deleteStatus int) (url string, calls *[]string) {
+	t.Helper()
+	calls = &[]string{}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/v1/agents/acme/hello-build", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNotFound) })
+	mux.HandleFunc("POST /api/v1/agents", func(w http.ResponseWriter, _ *http.Request) {
+		*calls = append(*calls, "create")
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(`{}`))
+	})
+	mux.HandleFunc("POST /api/v1/agents/acme/hello-build/versions", func(w http.ResponseWriter, _ *http.Request) {
+		*calls = append(*calls, "upload")
+		w.Header().Set("Content-Type", "application/problem+json")
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(body))
+	})
+	mux.HandleFunc("DELETE /api/v1/agents/acme/hello-build", func(w http.ResponseWriter, r *http.Request) {
+		*calls = append(*calls, "delete")
+		if r.URL.RawQuery != "" {
+			t.Errorf("the delete carried %q: a confirmation would delete an agent with versions", r.URL.RawQuery)
+		}
+		w.WriteHeader(deleteStatus)
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	return srv.URL, calls
+}
+
+// A first upload the registry refuses takes the agent created for it away
+// again, so the name is free and no empty QuickAgent is left to show.
+func TestARefusedFirstUploadLeavesNoAgentBehind(t *testing.T) {
+	dir := t.TempDir()
+	if err := Save(dir, model()); err != nil {
+		t.Fatal(err)
+	}
+	const credits = `{"type":"https://agentry.dev/problems/credits-exhausted","title":"Not enough credits for this submission","status":402,"detail":"A submission costs 1 credit; this account has 0."}`
+	const invalid = `{"type":"https://agentry.dev/problems/invalid-manifest","title":"Invalid manifest","status":422,"detail":"agent.yaml has no summary."}`
+
+	url, calls := newAgentRegistry(t, http.StatusPaymentRequired, credits, http.StatusNoContent)
+	res, err := Publish(t.Context(), url, "agy_test", dir, false, io.Discard)
+	if err != nil || res.Status != StatusRefused || res.Refusal != "credits-exhausted" || !strings.HasSuffix(res.Detail, "this account has 0.") {
+		t.Fatalf("result = %+v, %v", res, err)
+	}
+	if want := []string{"create", "upload", "delete"}; !slices.Equal(*calls, want) {
+		t.Fatalf("calls = %v, want %v", *calls, want)
+	}
+
+	// A refusal that is an error goes the same way.
+	url, calls = newAgentRegistry(t, http.StatusUnprocessableEntity, invalid, http.StatusNoContent)
+	if _, err := Publish(t.Context(), url, "agy_test", dir, false, io.Discard); err == nil || strings.Contains(err.Error(), "could not be removed") {
+		t.Fatalf("err = %v", err)
+	}
+	if want := []string{"create", "upload", "delete"}; !slices.Equal(*calls, want) {
+		t.Fatalf("calls = %v, want %v", *calls, want)
+	}
+
+	// A record the registry keeps is said, with where to delete it.
+	url, _ = newAgentRegistry(t, http.StatusPaymentRequired, credits, http.StatusForbidden)
+	var log strings.Builder
+	res, err = Publish(t.Context(), url, "agy_test", dir, false, &log)
+	if err != nil || !strings.HasSuffix(res.Detail, "acme/hello-build was created for this version and could not be removed again; delete it in the Publisher section.") {
+		t.Fatalf("result = %+v, %v", res, err)
+	}
+	if !strings.Contains(log.String(), "is still there: Forbidden") {
+		t.Fatalf("log:\n%s", log.String())
+	}
+
+	// A server's error is no refusal: the version may have been taken.
+	url, calls = newAgentRegistry(t, http.StatusBadGateway, "", http.StatusNoContent)
+	if _, err := Publish(t.Context(), url, "agy_test", dir, false, io.Discard); err == nil {
+		t.Fatal("a 502 was no error")
+	}
+	if want := []string{"create", "upload"}; !slices.Equal(*calls, want) {
+		t.Fatalf("calls = %v, want %v", *calls, want)
+	}
+}
+
+// A workspace that cannot be packed creates no agent.
+func TestAWorkspaceThatPacksNothingCreatesNoAgent(t *testing.T) {
+	dir := t.TempDir()
+	if err := Save(dir, model()); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, "agent.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := strings.Index(string(raw), "publish:")
+	if i < 0 {
+		t.Fatalf("agent.yaml has no publish block:\n%s", raw)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "agent.yaml"), []byte(string(raw[:i])+"publish:\n  include: [nothing-here.txt]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	url, calls := newAgentRegistry(t, http.StatusAccepted, "", http.StatusNoContent)
+	if _, err := Publish(t.Context(), url, "agy_test", dir, false, io.Discard); err == nil || !strings.Contains(err.Error(), "matches no files") {
+		t.Fatalf("err = %v", err)
+	}
+	if len(*calls) != 0 {
+		t.Fatalf("calls = %v, want none", *calls)
+	}
+}
+
 // The refusals to create the agent that the person can act on come back
 // in words: a namespace they may not publish to, and the private-agent cap.
 func TestPublishSaysWhyTheAgentCannotBeCreated(t *testing.T) {

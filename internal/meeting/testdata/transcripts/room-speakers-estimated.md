@@ -20,14 +20,14 @@ speakers:
 language: en
 language_profile: english
 model: small.en-q5_1
-transcriber: whisper.cpp v1.9.5, voice detection silero-v6.2.0
+transcriber: whisper.cpp v1.9.6, voice detection silero-v6.2.0
 far_side: none
 echo: none
 output_device: none
 setting: in-room
 diarization: done
 speaker_count: estimated
-diarizer: sherpa-onnx v2.0.1, segmentation pyannote 3.0, voice embedding NeMo TitaNet small
+diarizer: sherpa-onnx v2.0.3, segmentation pyannote 3.0, voice embedding NeMo TitaNet small
 microphone: USB Speakerphone
 ---
 

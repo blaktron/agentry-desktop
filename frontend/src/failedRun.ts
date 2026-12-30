@@ -1,11 +1,12 @@
 // What a run that did not finish shows, in one shape for a run on this
 // computer and a run In Agentry, live or read back from the history: what
 // failed, the exit class by name with its meaning, the cause, where the
-// evidence is, and which actions make sense. Pure, with type-only imports,
-// so node's own test runner holds it without a browser. The class's name,
+// evidence is, and which actions make sense. Pure, so node's own test runner
+// holds it without a browser. The class's name,
 // meaning and retry hint are Go's, from the CLI's exit-class table: nothing
 // here keeps a copy of that table.
 import type * as app from "../bindings/github.com/blaktron/agentry-desktop/internal/app/models";
+import { HERE, type RunReason, reasonLine } from "./runReason";
 
 /** The facts a failure view draws. */
 export type Failure = {
@@ -19,6 +20,10 @@ export type Failure = {
   className: string;
   meaning: string;
   retryLikelyHelps: boolean;
+  /** Why it stopped, from the receipt's reason, its names in backticks
+   *  (ReasonText draws it); "" when the record names none this app has a
+   *  sentence for. */
+  reason: string;
   /** The runner's last error line, as the receipt records it; "" when the
    *  record has none. */
   cause: string;
@@ -41,6 +46,7 @@ export type FailureInput = {
   exitClass?: string;
   exitClassMeaning?: string;
   retryLikelyHelps?: boolean;
+  reason?: RunReason | null;
   /** The runner's error line: a result view's error, a row's cause. */
   cause?: string;
   /** The receipts folder (a run here) and the run folder, when known. */
@@ -94,6 +100,7 @@ export function failureOf(r: FailureInput): Failure | null {
   return {
     what, version, where: placeOf(r),
     className, meaning: r.exitClassMeaning ?? "", retryLikelyHelps: !!r.retryLikelyHelps,
+    reason: reasonLine(r.reason, r.where === "agentry" ? "In Agentry" : r.runhost ? `on ${r.runhost}` : HERE) ?? "",
     cause: (r.cause ?? "").trim(), evidence,
   };
 }
@@ -129,6 +136,7 @@ export function reportText(f: Failure, runId: string): string {
     `${f.what}${f.version ? ` ${f.version}` : ""} failed ${f.where === "In Agentry" ? "In Agentry" : "on this computer"}${f.className ? ` with exit class ${f.className}` : ""}.`,
   ];
   if (f.meaning) lines.push(`What that means: ${sentence(f.meaning)}`);
+  if (f.reason) lines.push(`Why: ${f.reason}`);
   if (f.cause) lines.push(`Cause: ${f.cause}`);
   if (runId) lines.push(`Run: ${runId}`);
   lines.push("", "What I was doing:", "");
@@ -153,7 +161,7 @@ export function nameOf(ref?: string): string {
 export function localFailureInput(res: app.RunResultView, stopped = false): FailureInput {
   return {
     ref: res.ref, kind: "run", where: "here", runhost: res.ranOn?.name || undefined, status: res.status, exitCode: res.exitCode, exitClass: res.exitClass,
-    exitClassMeaning: res.exitClassMeaning, retryLikelyHelps: res.retryLikelyHelps, cause: res.error,
+    exitClassMeaning: res.exitClassMeaning, retryLikelyHelps: res.retryLikelyHelps, reason: res.reason, cause: res.error,
     receiptsDir: res.receiptsDir, outDir: res.outDir, stopped,
   };
 }
@@ -163,7 +171,7 @@ export function rowFailureInput(row: app.RecentRunView, folder?: string): Failur
   return {
     ref: row.ref, kind: row.kind, where: row.where === "agentry" ? "agentry" : "here", runhost: row.runhost || undefined, outcome: row.outcome,
     exitCode: row.exitCode, exitClass: row.exitClass, exitClassMeaning: row.exitClassMeaning,
-    retryLikelyHelps: row.retryLikelyHelps, cause: row.cause, outDir: folder, logKept: row.logKept,
+    retryLikelyHelps: row.retryLikelyHelps, reason: row.reason, cause: row.cause, outDir: folder, logKept: row.logKept,
     stopped: row.outcome === "stopped",
   };
 }
@@ -172,6 +180,6 @@ export function rowFailureInput(row: app.RecentRunView, folder?: string): Failur
 export function hostedFailureInput(run: app.HostedRunView): FailureInput {
   return {
     ref: run.ref, kind: "run", where: "agentry", outcome: run.outcome, status: run.status, exitClass: run.exitClass,
-    exitClassMeaning: run.exitClassMeaning, retryLikelyHelps: run.retryLikelyHelps, cause: run.error, outDir: run.outDir,
+    exitClassMeaning: run.exitClassMeaning, retryLikelyHelps: run.retryLikelyHelps, reason: run.reason, cause: run.error, outDir: run.outDir,
   };
 }

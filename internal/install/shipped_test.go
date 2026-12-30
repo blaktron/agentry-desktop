@@ -2,6 +2,7 @@ package install
 
 import (
 	"bytes"
+	"context"
 	"os"
 	"path/filepath"
 	"slices"
@@ -64,7 +65,34 @@ func TestTheArchiveMayNotShipMoreThanConsented(t *testing.T) {
 	if err := holdToConsented(ship("aws-docs", "extra"), ship("aws-docs"), plan); err != nil {
 		t.Fatalf("a narrower archive was refused: %v", err)
 	}
+	skills := ship("aws-docs")
+	skills.Capabilities.Skills = true
+	if err := holdToConsented(ship("aws-docs"), skills, plan); err == nil {
+		t.Fatal("an archive shipping skills the resolve did not name was installed")
+	}
 	if got := installed.Snapshot(ship("aws-docs").Contract()); !slices.Equal(got.Knowledge, []string{"aws-docs"}) {
 		t.Fatalf("the recorded contract = %+v", got)
+	}
+}
+
+// The plan says whether the release gives a run the skills it ships, as the
+// manifest the person consents to declares it.
+func TestThePlanSaysTheReleaseShipsSkills(t *testing.T) {
+	for _, ships := range []bool{true, false} {
+		isolate(t)
+		doc := map[string]any{
+			"schemaVersion": "2", "name": "demo", "namespace": "acme", "modes": []string{"autonomous"}, "version": "1.0.0", "summary": "Test agent",
+			"entrypoints":  map[string]any{"instruction": "SKILL.md"},
+			"capabilities": map[string]any{"skills": ships},
+			"publish":      map[string]any{"include": []string{"SKILL.md", "agent.yaml", "skills/**"}},
+		}
+		reg := startRegistry(t, &fakeRegistry{manifestDoc: doc, archive: archiveWithManifest(t, doc)})
+		plan, err := NewEngine().Prepare(context.Background(), reg, "acme/demo", "claude-skill", t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if plan.Capabilities.Skills != ships {
+			t.Errorf("a release whose manifest says %v: plan says %v", ships, plan.Capabilities.Skills)
+		}
 	}
 }

@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type * as app from "../bindings/github.com/blaktron/agentry-desktop/internal/app/models";
-import { applyEvent, createChatStore, newChat, working } from "../src/sessionChat.ts";
+import { END_WORDS, applyEvent, createChatStore, endText, localStatusLine, newChat, working } from "../src/sessionChat.ts";
 
 type Cb = (v: never) => void;
 
@@ -444,4 +444,16 @@ test("an overseer's note is one quiet line that opens to what it said, and is no
   ]);
   assert.equal(c.turns, turns);
   assert.equal(c.busy, true);
+});
+
+test("how a session ended is said in words, never as the engine's own code", () => {
+  assert.equal(endText("finished"), "Session ended: finished");
+  assert.equal(endText("idle_timeout"), "Session ended: no message from you within its idle timeout");
+  assert.equal(endText("wall_timeout", true), "Session ended: out of credits");
+  assert.equal(endText("a_later_reason"), "Session ended");
+  assert.equal(endText("constructor"), "Session ended");
+  for (const [code, words] of Object.entries(END_WORDS)) assert.doesNotMatch(words, /_/, code);
+  const strip = (ended: string) => localStatusLine("a/b@1.0.0", { turns: 1, tools: 0, tokens: 0, cost: 0, ended }, false);
+  assert.ok(strip("tool_budget").endsWith(" · ended (it reached its limit of tool calls)"));
+  assert.ok(strip("a_later_reason").endsWith(" · ended"));
 });

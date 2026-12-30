@@ -1427,7 +1427,7 @@ export class ServerConnection {
 
     /**
      * SharesGrantWith names the other kept connections made with the same
-     * client at the same issuer (sharedGrant): Disconnect warns that a
+     * client at the same issuer, [] for none: Disconnect warns that a
      * vendor such as Google ends them too.
      */
     "sharesGrantWith": string[];

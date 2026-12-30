@@ -30,18 +30,10 @@ func SetTextSize(percent int) error {
 	if !slices.Contains(TextSizes, percent) {
 		return fmt.Errorf("%d%% is not a text size Agentry Desktop offers", percent)
 	}
-	s, err := Load()
-	if err != nil {
-		return err
-	}
 	if percent == TextSizeDefault {
 		percent = 0
 	}
-	if s.TextSize == percent {
-		return nil
-	}
-	s.TextSize = percent
-	return Save(s)
+	return Update(func(s *Settings) error { s.TextSize = percent; return nil })
 }
 
 // TextSizeStep is the size one step from the given one: the next larger
@@ -90,16 +82,8 @@ func SetMotion(choice string) error {
 	if choice != MotionSystem && choice != MotionReduce {
 		return fmt.Errorf("%q is not a motion choice Agentry Desktop has", choice)
 	}
-	s, err := Load()
-	if err != nil {
-		return err
-	}
 	if choice == MotionSystem {
 		choice = ""
 	}
-	if s.Motion == choice {
-		return nil
-	}
-	s.Motion = choice
-	return Save(s)
+	return Update(func(s *Settings) error { s.Motion = choice; return nil })
 }

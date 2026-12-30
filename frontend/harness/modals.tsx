@@ -79,6 +79,8 @@
 //                           Repeat off, with the plan and the way up
 //   #runpanel-schedule-hosted-gap  Schedule In Agentry refused
 //                           secret-not-kept: the secrets asked for, kept
+//   #runpanel-step-review-share  the same with a saved output folder on a
+//                           network share, which holds Run
 //   #runpanel-step-review-long  the same with an intake prompt as long as
 //                           binary-reverse-engineer's: the label wraps and
 //                           every value keeps its width
@@ -285,8 +287,8 @@ const hostShape = view.startsWith("runpanel-host-") || view === "install-target-
 const hostAnswered = hostShape && view !== "runpanel-host-details" && view !== "runpanel-host-where";
 const hostSaved = view === "runpanel-host-saved" || view === "runpanel-host-review";
 // A browser: a release whose url question is its
-// browser's site. #runpanel-site-where is Before you start, In Agentry not
-// offered; #runpanel-site-details is Details with an address that is no
+// browser's site. #runpanel-site-where is Before you start;
+// #runpanel-site-details is Details with an address that is no
 // site; #runpanel-site-review is Review and start with one.
 const siteShape = view.startsWith("runpanel-site-");
 const siteAnswer = view === "runpanel-site-details" ? "staging.example.com" : view === "runpanel-site-review" ? "https://staging.example.com" : "";
@@ -395,7 +397,7 @@ const profile = signInShape
       ? { shipsKnowledge: ["pagerduty-docs"], acceptsKnowledge: { prompt: "Your team's own incident runbooks", required: true } }
       : { shipsKnowledge: [] }),
   };
-const setup = { dockerOk: true, imagesReady: true, modelReady: true, timeoutSeconds: 900, maxTurns: 60, policyExists: true, provider: "anthropic", model: "claude-sonnet-5-5" };
+const setup = { dockerOk: true, imagesReady: true, modelReady: true, timeoutSeconds: 900, maxTurns: 60, policyExists: true, providerSetUp: true, provider: "anthropic", model: "claude-sonnet-5-5" };
 const mcp = {
   refusal: "", vulnerabilityLine: "have no known high or critical advisories", toolRows: [],
   servers: keysShape ? ["github-mcp-server-js"] : [], vulnerabilities: [], dataAccess: keysShape ? ["code"] : [],
@@ -429,7 +431,7 @@ const runDefaults = {
   unsafeMode: unsafeShape,
   timeoutSeconds: 900, maxTurns: 60, policyPath: "~/.agentry/runner/policy.yaml",
   where: view.startsWith("runpanel-default-agentry") ? "agentry" : "here",
-  outputDir: view === "runpanel-default-folder" || view.startsWith("runpanel-schedule") ? "/home/me/agentry-runs" : "",
+  outputDir: view === "runpanel-step-review-share" ? "\\\\nas\\team\\agentry-runs" : view === "runpanel-default-folder" || view.startsWith("runpanel-schedule") ? "/home/me/agentry-runs" : "",
   chatIdleTimeoutSeconds: 0,
   runsAtOnce: 1,
   runsAtOnceMax: 6,
@@ -567,6 +569,7 @@ const STEP_OF: Record<string, StepKey> = {
   "runpanel-voice": "review",
   "runpanel-design": "review",
   "runpanel-step-review-long": "review",
+  "runpanel-step-review-share": "review",
   "runpanel-schedule": "review",
   "runpanel-schedule-gaps": "review",
   "runpanel-schedule-windows": "review",
@@ -657,6 +660,9 @@ g.go = { app: {
         { id: "o1", name: "GPT", provider: "openai", model: "gpt-5.5", default: false, code: "key-missing", refusal: "Key missing: add its key in Settings → Models." },
       ],
     } : { models: [] }),
+    // The engine's words for a folder on a network share, on Windows.
+    OutputFolderRefusal: async (dir: string) => dir.startsWith("\\\\")
+      ? `The output folder ${dir} is a network share or a long-form path, which the container engine cannot give a run's containers; use a folder on a local drive (C:\\…).` : "",
     QueuedRuns: async () => [],
     CancelQueuedRun: async () => {},
     // Go's word on a source answer: an http address is refused as the CLI
@@ -754,12 +760,13 @@ g.go = { app: {
         : view === "install-browser"
         ? { fsRead: "none", fsWrite: "none", secrets: ["SITE_USER", "SITE_PASSWORD"], browser: { sites: ["site"], hosts: ["fonts.googleapis.com", "fonts.gstatic.com"], secrets: ["SITE_USER", "SITE_PASSWORD"] } }
         : view === "install-ships-knowledge"
-        ? { egressHosts: ["api.pagerduty.com"], fsRead: "workspace", fsWrite: "paths", fsWritePaths: ["reports"], secrets: ["PAGERDUTY_TOKEN"], knowledge: ["pagerduty-docs"] }
+        ? { egressHosts: ["api.pagerduty.com"], fsRead: "workspace", fsWrite: "paths", fsWritePaths: ["reports"], secrets: ["PAGERDUTY_TOKEN"], knowledge: ["pagerduty-docs"], skills: true }
         : { network: { egress: ["api.pagerduty.com"] }, filesystem: { read: "workspace", write: { paths: ["reports"] } }, secrets: ["PAGERDUTY_TOKEN"] },
       shippedKnowledge: view === "install-ships-knowledge" ? [{ name: "pagerduty-docs", bytes: 4_404_019 }] : [],
       // Every declared secret, an optional one marked.
       declaredSecrets: ["PAGERDUTY_TOKEN", "STATUSPAGE_TOKEN"], optionalSecrets: ["STATUSPAGE_TOKEN"],
       needsCapabilityConfirm: true, prevVersion: "", diff: null, requiresWidenedConfirm: false,
+      confirms: view === "install-target-host" ? ["a target host"] : view === "install-browser" ? ["a web browser"] : ["network egress"],
       vulnerabilities: [], vulnerabilityLine: "have no known high or critical advisories", vulnerabilityRefusal: "",
       target: "agents-md", paths: { dest: "/home/chris/agents/incident-summarizer", managed: true, managedRoot: "/home/chris/agents", agentsMd: "/home/chris/agents/AGENTS.md" },
       mcpServers: view === "install-mcp-env" ? mcpEnvServers : [],
@@ -783,7 +790,7 @@ g.go = { app: {
         : { exists: false },
     }),
   },
-  App: { OpenExternal: async () => {}, ChooseFiles: async () => [] },
+  App: { OpenExternal: async () => {}, ChooseFiles: async () => [], ChooseDirectory: async () => "\\\\nas\\team\\another-folder" },
 } };
 g.go.app.SettingsAPI.OpenUpgrade = async () => {};
 g.go.app.SettingsAPI.ReportBug = async () =>

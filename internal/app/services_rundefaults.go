@@ -125,12 +125,7 @@ func (s *SettingsAPI) SetRunWhere(where string) (*RunDefaultsView, error) {
 // setRunWhere records where the run setup's Where step starts: one of the
 // two words, or a runhost this computer is paired with (RunhostsAPI).
 func setRunWhere(where string) error {
-	st, err := settings.Load()
-	if err != nil {
-		return err
-	}
-	st.RunWhere = where
-	return settings.Save(st)
+	return settings.Update(func(s *settings.Settings) error { s.RunWhere = where; return nil })
 }
 
 // SetChatIdleTimeout records the Chat idle timeout for the next chat on this
@@ -140,12 +135,7 @@ func (s *SettingsAPI) SetChatIdleTimeout(seconds int) (*RunDefaultsView, error) 
 	if err := settings.CheckChatIdleTimeout(seconds); err != nil {
 		return nil, err
 	}
-	st, err := settings.Load()
-	if err != nil {
-		return nil, err
-	}
-	st.ChatIdleTimeoutSeconds = seconds
-	if err := settings.Save(st); err != nil {
+	if err := settings.Update(func(s *settings.Settings) error { s.ChatIdleTimeoutSeconds = seconds; return nil }); err != nil {
 		return nil, err
 	}
 	return runDefaultsView()
@@ -159,12 +149,7 @@ func (s *SettingsAPI) SetChatIdleTimeout(seconds int) (*RunDefaultsView, error) 
 // reach it lacked, the cost cap still holds, and a run that has started
 // keeps the budgets it started with.
 func (s *SettingsAPI) SetBuiltinNoLimit(on bool) (*RunDefaultsView, error) {
-	st, err := settings.Load()
-	if err != nil {
-		return nil, err
-	}
-	st.BuiltinNoLimit = &on
-	if err := settings.Save(st); err != nil {
+	if err := settings.Update(func(s *settings.Settings) error { s.BuiltinNoLimit = &on; return nil }); err != nil {
 		return nil, err
 	}
 	return runDefaultsView()
@@ -189,12 +174,7 @@ func (s *SettingsAPI) SetRunsAtOnce(n int) (*RunDefaultsView, error) {
 	if n, err = s.fitVM(n, runsAtOnce(st)); err != nil {
 		return nil, err
 	}
-	// The file is read again: a resize can take minutes.
-	if st, err = settings.Load(); err != nil {
-		return nil, err
-	}
-	st.RunsAtOnce = n
-	if err := settings.Save(st); err != nil {
+	if err := settings.Update(func(s *settings.Settings) error { s.RunsAtOnce = n; return nil }); err != nil {
 		return nil, err
 	}
 	if s.run != nil {
@@ -256,7 +236,8 @@ func chatIdleTimeout() (int, error) {
 // folder and saves what it returned. The binding takes no path, so the
 // folder is the picker's and never the page's, and it is not added to this
 // session's picked set: it is an output folder, admitted at run time from
-// this file (App.requireOutputDir), never an input root. A cancelled picker
+// this file (App.requireOutputDir), never an input root. A folder a run's
+// containers cannot be given is refused and not saved. A cancelled picker
 // changes nothing.
 func (s *SettingsAPI) ChooseDefaultOutputDir() (*RunDefaultsView, error) {
 	return s.chooseDefaultOutputDir(s.app.pickDirectoryUnmarked)
@@ -269,12 +250,10 @@ func (s *SettingsAPI) chooseDefaultOutputDir(pick func(title string) (string, er
 		return nil, err
 	}
 	if dir != "" {
-		st, err := settings.Load()
-		if err != nil {
-			return nil, err
+		if why := outputFolderRefusal(dir); why != "" {
+			return nil, errors.New(why)
 		}
-		st.DefaultOutputDir = dir
-		if err := settings.Save(st); err != nil {
+		if err := settings.Update(func(s *settings.Settings) error { s.DefaultOutputDir = dir; return nil }); err != nil {
 			return nil, err
 		}
 	}
@@ -284,12 +263,7 @@ func (s *SettingsAPI) chooseDefaultOutputDir(pick func(title string) (string, er
 // ClearDefaultOutputDir forgets the saved output folder; runs go to the
 // default the CLI uses again, and the folder is admitted only when picked.
 func (s *SettingsAPI) ClearDefaultOutputDir() (*RunDefaultsView, error) {
-	st, err := settings.Load()
-	if err != nil {
-		return nil, err
-	}
-	st.DefaultOutputDir = ""
-	if err := settings.Save(st); err != nil {
+	if err := settings.Update(func(s *settings.Settings) error { s.DefaultOutputDir = ""; return nil }); err != nil {
 		return nil, err
 	}
 	return runDefaultsView()
@@ -346,12 +320,7 @@ func (s *SettingsAPI) SetDeliverables(on bool) (*RunDefaultsView, error) {
 			return nil, errors.New(reason)
 		}
 	}
-	st, err := settings.Load()
-	if err != nil {
-		return nil, err
-	}
-	st.Deliverables = &on
-	if err := settings.Save(st); err != nil {
+	if err := settings.Update(func(s *settings.Settings) error { s.Deliverables = &on; return nil }); err != nil {
 		return nil, err
 	}
 	return runDefaultsView()
@@ -371,12 +340,7 @@ func (s *SettingsAPI) chooseDeliverablesDir(pick func(title string) (string, err
 		return nil, err
 	}
 	if dir != "" {
-		st, err := settings.Load()
-		if err != nil {
-			return nil, err
-		}
-		st.DeliverablesDir = dir
-		if err := settings.Save(st); err != nil {
+		if err := settings.Update(func(s *settings.Settings) error { s.DeliverablesDir = dir; return nil }); err != nil {
 			return nil, err
 		}
 	}
@@ -386,12 +350,7 @@ func (s *SettingsAPI) chooseDeliverablesDir(pick func(title string) (string, err
 // UseDefaultDeliverablesDir forgets the chosen folder: deliverables go to the
 // Agentry folder in Documents again. Nothing in either folder is touched.
 func (s *SettingsAPI) UseDefaultDeliverablesDir() (*RunDefaultsView, error) {
-	st, err := settings.Load()
-	if err != nil {
-		return nil, err
-	}
-	st.DeliverablesDir = ""
-	if err := settings.Save(st); err != nil {
+	if err := settings.Update(func(s *settings.Settings) error { s.DeliverablesDir = ""; return nil }); err != nil {
 		return nil, err
 	}
 	return runDefaultsView()

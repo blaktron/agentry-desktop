@@ -25,8 +25,10 @@ export default function WhatsNew({ data, mode, onClose, onOpenReleases }: {
       if (move === "close") onClose();
       else setAt(move.at);
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    // Before the dialog's own keys: it keeps Escape for the onClose it was
+    // given, which here is the scrim's and does nothing.
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   }, [at, total, onClose]);
 
   if (!step) return null;

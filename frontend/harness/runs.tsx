@@ -14,6 +14,10 @@
 //   #run-finished     the dialog once it is over: the result first, the
 //                     files, Run details; Back to the setup and Dismiss
 //   #run-failed       a run that ended with no result: Go's words, the log
+//   #run-refused      a run refused before it started, because this computer's
+//                     policy does not provide a command it needs: why, by
+//                     name, and no folder
+//   #run-refused-card the same, as its card
 //   #run-hostile      a finished run whose result, files and log carry raw
 //                     HTML, a script, an image and a right-to-left override:
 //                     all drawn as text
@@ -36,6 +40,7 @@
 //   #hosted-finished    the dialog once it is over: the result first, the
 //                       files, Run details with the receipt's knowledge line
 //   #hosted-failed      over, failed, with no receipt kept
+//   #hosted-refused     over, refused for an input the malware check stopped
 //   #hosted-hostile     over, its result and files carrying hostile
 //                       markdown and a right-to-left override: all text
 //   #hosted-lost        the app lost touch while it was still going:
@@ -82,6 +87,9 @@
 //                         was sent, joined, and Stop turn
 //   #chat-local-ended     the engine ended it with the dialog closed: its
 //                         result, collected by the store
+//   #chat-local-idle      over: the person's Chat idle timeout closed it,
+//                         said so and drawn as no error
+//   #chat-local-idle-card the same, as its card
 //   #chat-hosted          a chat In Agentry: replayed from the host, a hostile
 //                         reply as plain text, the time-and-credits strip
 //   #chat-hosted-working  its card while the agent answers
@@ -143,6 +151,12 @@ hosted.failed = {
   exitClass: "agent-error", settledCredits: 3, receiptKept: false, capabilitiesEnforced: {}, knowledge: [], knowledgeLine: "",
   attestationState: "", resultJson: "", outputs: [],
 };
+hosted.refused = {
+  ...hosted.failed, statusLine: "the platform's own verification refused this release before it ran — the credits it held were refunded",
+  outcome: "refused", outcomeLine: "the platform's own verification refused this release before it ran — the credits it held were refunded",
+  exitClass: "policy", exitClassMeaning: "refused by the operator policy or a missing secret before the agent started",
+  reason: { code: "input-refused", detail: "malware" }, settledCredits: 0, settled: false, receiptKept: true,
+};
 hosted.hostile = {
   ...hosted.finished,
   resultJson: JSON.stringify(
@@ -164,6 +178,7 @@ hosted.sessionEnded = {
 const terms = { offered: true, available: true, freeMinutes: 10, creditsPerMinute: 50, minCredits: 50, idleSeconds: 300,
   transport: "Transport encrypted by the user key, messages not stored; the transcript comes back only in your sealed output." };
 const waitingChat = hash.endsWith("-waiting");
+const idleChat = hash.startsWith("chat-local-idle");
 const sessionEvents = [
   { seq: 1, kind: "user_turn", time: sAt(20), text: "Summarise INC-4821 from the last 24 hours." },
   { seq: 2, kind: "tool_call", time: sAt(30), text: "read_input" },
@@ -211,6 +226,17 @@ const result = {
   runPlanSha: "5d41402abc4b2a76b9719d911017c592ae2f1c3e8b6d7a9f0e1d2c3b4a596877",
   inputTokens: 48_210, outputTokens: 3_904, costUsd: 0, wallMs: 134_000, turns: 7, attestationState: "verified",
   policy: { path: "/home/chris/.agentry/runner/policy.yaml", source: "default", sha256: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08" },
+};
+// A chat its Chat idle timeout closed, as the engine writes it: exit 15.
+const idleEnded = {
+  ...result, status: "error", exitCode: 15, exitClass: "timeout", exitClassMeaning: "the run's time budget ran out",
+  error: "session idle for more than 60s", idleEndSeconds: 60, resultJson: "", runId: "5b18c7d1",
+};
+// Refused before the engine started, so with no folder and no receipts.
+const refused = {
+  status: "error", exitCode: 11, exitClass: "policy", exitClassMeaning: "refused by the operator policy or a missing secret before the agent started",
+  error: "refused by policy: manifest declares exec command(s) git, jq that this machine's policy does not catalogue: add each to exec.packages (command: apk package, or busybox for an applet the runner image already has)",
+  reason: { code: "exec-not-provided", names: ["git", "jq"] }, runId: RUN_ID, ref: REF, digest: "", resultJson: "", outDir: "", receiptsDir: "",
 };
 const outputs = {
   files: hostile
@@ -279,6 +305,7 @@ g.go = { app: {
       // A line of another run, which the flow must never show.
       setTimeout(() => fire("runner:run-line", { runId: "0thr0000", line: "A LINE OF ANOTHER RUN" }), 70);
       if (hash === "run-finished" || hostile) setTimeout(() => resolve(result), 160);
+      else if (hash.startsWith("run-refused")) setTimeout(() => resolve(refused), 160);
       else if (hash === "run-failed") setTimeout(() => reject("gateway/docker environment: the docker daemon did not answer: Cannot connect to the Docker daemon at unix:///var/run/docker.sock"), 160);
       else if (hash === "run-stopped") stop = () => setTimeout(() => resolve(result), 40);
     }),
@@ -299,7 +326,7 @@ g.go = { app: {
     StarQuickAgent: async () => {},
     StartHostedRun: async () => {
       const first = hash === "hosted-queued" ? hosted.queued : hosted.running;
-      if (hash === "hosted-finished" || hash === "hosted-failed" || hash === "hosted-lost" || hash === "hosted-hostile") {
+      if (hash === "hosted-finished" || hash === "hosted-failed" || hash === "hosted-refused" || hash === "hosted-lost" || hash === "hosted-hostile") {
         setTimeout(() => fire("runner:hosted-run", hosted[hash.slice("hosted-".length)]), 120);
       }
       return { run: first };
@@ -311,7 +338,8 @@ g.go = { app: {
     StartSession: async () => {
       setTimeout(() => localEvents.forEach((ev) => fire("runner:session-event", ev)), 40);
       setTimeout(() => fire("runner:run-log", "session 5b18c7d1: demo1/incident-summarizer@1.2.0 against openai qwen3.8-flash-next"), 30);
-      if (hash === "chat-local-ended") setTimeout(() => fire("runner:session-event", { kind: "session_end", reason: "idle", time: new Date().toISOString() }), 120);
+      if (hash === "chat-local-ended") setTimeout(() => fire("runner:session-event", { kind: "session_end", reason: "finished", time: new Date().toISOString() }), 120);
+      if (idleChat) setTimeout(() => fire("runner:session-event", { kind: "session_end", reason: "idle_timeout", time: new Date().toISOString() }), 120);
       return {};
     },
     SendTurn: () => new Promise(() => {}),
@@ -325,7 +353,7 @@ g.go = { app: {
     InterruptTurn: async () => {
       fire("runner:session-event", { kind: "assistant_turn", time: new Date().toISOString(), text: "The timeline moves by", stopReason: "interrupted" });
     },
-    EndSession: async () => ({ ...result, runId: "5b18c7d1" }),
+    EndSession: async () => (idleChat ? idleEnded : { ...result, runId: "5b18c7d1" }),
     ReplayHostedSession: async () => {
       fire("runner:hosted-session-state", { status: "running", startedAt: sStarted, session: sessionRecord });
       sessionEvents.forEach((ev) => fire("runner:hosted-session-event", ev));
@@ -487,14 +515,14 @@ function Shell({ children }: { children: React.ReactNode }) {
 
 function Preview() {
   const [corner, setCorner] = useState<HTMLElement | null>(null);
-  const card = hash === "run-card" || hash === "run-card-status" || hash === "run-stopped" || hash === "run-card-stacked" || hash === "run-queue" || hash === "runs-many" || hash === "hosted-card-stacked";
+  const card = hash === "run-card" || hash === "run-card-status" || hash === "run-stopped" || hash === "run-refused-card" || hash === "run-card-stacked" || hash === "run-queue" || hash === "runs-many" || hash === "hosted-card-stacked";
   return (
     <CornerHost.Provider value={corner}>
       <div data-preview="runs">
         <Shell>The page stays usable while the run goes on in its card.</Shell>
         <RunFlow onBackToSetup={() => {}} initialMinimized={card} />
         <HostedRunFlow onBackToSetup={() => {}} initialMinimized={hash === "hosted-card-stacked"} />
-        <ChatFlow onBackToSetup={() => {}} initialMinimized={hash.endsWith("-working") || hash.endsWith("-waiting") || hash === "chat-local-ended"} />
+        <ChatFlow onBackToSetup={() => {}} initialMinimized={hash.endsWith("-working") || hash.endsWith("-waiting") || hash === "chat-local-ended" || hash === "chat-local-idle-card"} />
         {hash === "run-card-stacked" && <DraftFlow registry={REG} onOpenDraft={() => {}} initialMinimized />}
         <div className="corner-cards" ref={setCorner} />
       </div>

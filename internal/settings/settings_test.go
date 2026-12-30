@@ -230,7 +230,7 @@ func TestTheBuiltinAgentsSwitchIsOnByDefaultAndLiftsTheTimeAndTurnsOfEveryBuilti
 	}
 
 	on := true
-	if err := write(Settings{BuiltinNoLimit: &on}); err != nil {
+	if err := Save(Settings{BuiltinNoLimit: &on}); err != nil {
 		t.Fatal(err)
 	}
 	for _, b := range builtins {

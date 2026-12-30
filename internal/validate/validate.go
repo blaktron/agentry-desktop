@@ -1,27 +1,27 @@
-// Package validate is the author drop-zone engine: offline parity with the
-// server's submit validation — the manifest rules via pkg/manifest (the
-// rule ids it emits are V1–V5 and V7–V10), the S1 inventory subset via the
-// pkg/archive content sniffers, and the S3/S4 scan via pkg/rules over the
-// EMBEDDED rule bundle (pkg/ruleset). Parity is by construction: these are
-// the same packages the pipeline runs.
+// Package validate is the check the Validate page and the Build tab run over
+// a folder: the CLI's `agentry validate` (its pkg/validate), so the same
+// folder gets the same answer in the app and in a terminal, and the scaffold
+// lines a package still ships refuse it in both. It says which of the
+// registry's stages it ran on this computer and which only the registry runs.
 //
-// One deliberate departure from the CLI's `agentry validate`: a folder with
-// no agent.yaml still gets scanned (every regular file, with a warning and a
-// failed manifest check) instead of erroring out — a drop-zone that refuses
-// to look at a folder teaches authors to stop dropping folders in.
+// One deliberate departure: a folder with no agent.yaml, or one that does not
+// parse, is still scanned (every regular file, with a failed manifest check)
+// instead of erroring out, since a drop zone that refuses to look at a folder
+// teaches authors to stop dropping folders in.
 package validate
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
 	"unicode/utf8"
 
+	clivalidate "github.com/blaktron/agentry-cli/pkg/validate"
 	"github.com/blaktron/agentry/pkg/archive"
-	"github.com/blaktron/agentry/pkg/manifest"
 	"github.com/blaktron/agentry/pkg/rules"
-	"github.com/blaktron/agentry/pkg/ruleset"
 )
 
 // Issue is one manifest validation result.
@@ -43,16 +43,15 @@ type InventoryFinding struct {
 
 // ScanFinding is one S3/S4 finding, flattened for the frontend.
 type ScanFinding struct {
-	RuleID     string   `json:"ruleId"`
-	Scanner    string   `json:"scanner"`
-	Severity   string   `json:"severity"`
-	Confidence string   `json:"confidence"`
-	Title      string   `json:"title"`
-	FilePath   string   `json:"filePath"`
-	LineStart  int      `json:"lineStart"`
-	LineEnd    int      `json:"lineEnd"`
-	Excerpt    string   `json:"excerpt"`
-	Taxonomy   []string `json:"taxonomy,omitempty"`
+	RuleID     string `json:"ruleId"`
+	Scanner    string `json:"scanner"`
+	Severity   string `json:"severity"`
+	Confidence string `json:"confidence"`
+	Title      string `json:"title"`
+	FilePath   string `json:"filePath"`
+	LineStart  int    `json:"lineStart"`
+	LineEnd    int    `json:"lineEnd"`
+	Excerpt    string `json:"excerpt"`
 }
 
 // Result is one drop-zone run.
@@ -70,6 +69,12 @@ type Result struct {
 
 	Inventory []InventoryFinding `json:"inventory"`
 	Findings  []ScanFinding      `json:"findings"`
+	// Unfinished are the scaffold lines the package still ships; any of them
+	// fails the check.
+	Unfinished []clivalidate.Unfinished `json:"unfinished"`
+	// Stages names the registry's stages this check ran and the ones only
+	// the registry runs: a pass is a pass of the first alone.
+	Stages clivalidate.Stages `json:"stages"`
 
 	BundleVersion string   `json:"bundleVersion"`
 	BundleSource  string   `json:"bundleSource"`
@@ -82,7 +87,7 @@ type Result struct {
 	Passed           bool `json:"passed"`
 }
 
-// scanFile is one file of the resolved include set.
+// scanFile is one file read for the scan.
 type scanFile struct {
 	path    string
 	content []byte
@@ -92,70 +97,61 @@ type scanFile struct {
 // failing (unwalkable dir, unloadable embedded bundle) — findings, manifest
 // problems, and read errors are data in the Result.
 func Run(dir string) (*Result, error) {
-	res := &Result{Dir: dir, Issues: []Issue{}, Inventory: []InventoryFinding{}, Findings: []ScanFinding{}}
+	if _, err := clivalidate.ReadManifest(dir); err != nil {
+		return scanAll(dir, manifestError(err))
+	}
+	rep, err := clivalidate.Workspace(dir, clivalidate.Options{RefuseUnfinished: true})
+	if err != nil {
+		return nil, err
+	}
+	res := &Result{
+		Dir: dir, ManifestName: rep.Manifest.Name, ManifestVersion: rep.Manifest.Version, ManifestModes: rep.Manifest.Modes,
+		Issues: []Issue{}, Inventory: []InventoryFinding{}, Findings: []ScanFinding{},
+		Unfinished: rep.Unfinished, Stages: rep.Stages,
+		BundleVersion: rep.Bundle.Version, BundleSource: rep.Bundle.Source, FileCount: rep.FileCount, ReadErrors: rep.ReadErrors,
+		ErrorCount: rep.Counts.Errors, WarnCount: rep.Counts.Warnings, InventoryFailing: rep.Counts.InventoryFailing, Passed: rep.Passed,
+	}
+	for _, i := range rep.Issues {
+		res.Issues = append(res.Issues, Issue{Rule: i.Rule, Path: i.Path, Message: i.Message, Warning: i.Severity == "warning"})
+	}
+	sort.SliceStable(res.Issues, func(i, j int) bool {
+		return !res.Issues[i].Warning && res.Issues[j].Warning
+	})
+	for _, f := range rep.Inventory {
+		res.Inventory = append(res.Inventory, InventoryFinding(f))
+	}
+	for _, f := range rep.Findings {
+		res.Findings = append(res.Findings, ScanFinding{
+			RuleID: f.RuleID, Scanner: f.Scanner, Severity: f.Severity, Confidence: f.Confidence,
+			Title: f.Title, FilePath: f.FilePath, LineStart: f.LineStart, LineEnd: f.LineEnd, Excerpt: f.Excerpt,
+		})
+	}
+	return res, nil
+}
 
+// manifestError says why a folder has no manifest to check.
+func manifestError(err error) string {
+	if errors.Is(err, fs.ErrNotExist) {
+		return "no agent.yaml in this folder — manifest rules skipped, every file scanned"
+	}
+	return err.Error() + " — manifest rules skipped, every file scanned"
+}
+
+// scanAll is the check of a folder with no manifest to read: the inventory
+// and the content scan over every regular file. It never passes.
+func scanAll(dir, why string) (*Result, error) {
+	res := &Result{
+		Dir: dir, ManifestError: why,
+		Issues: []Issue{}, Inventory: []InventoryFinding{}, Findings: []ScanFinding{}, Unfinished: []clivalidate.Unfinished{},
+	}
 	files, err := archive.WalkWorkspace(dir)
 	if err != nil {
 		return nil, fmt.Errorf("walk workspace %s: %w", dir, err)
 	}
-
-	var m *manifest.Manifest
-	raw, rerr := os.ReadFile(filepath.Join(dir, "agent.yaml")) //nolint:gosec // user-picked workspace
-	switch {
-	case rerr != nil && os.IsNotExist(rerr):
-		res.ManifestError = "no agent.yaml in this folder — manifest rules skipped, every file scanned"
-	case rerr != nil:
-		res.ManifestError = fmt.Sprintf("read agent.yaml: %v", rerr)
-	default:
-		m, err = manifest.Parse(raw)
-		if err != nil {
-			m = nil
-			res.ManifestError = fmt.Sprintf("agent.yaml does not parse: %v", err)
-		}
-	}
-
-	if m != nil {
-		res.ManifestName, res.ManifestVersion = m.Name, m.Version
-		for _, mode := range m.SupportedModes() {
-			res.ManifestModes = append(res.ManifestModes, string(mode))
-		}
-		// Server parity context: namespace/name from the manifest itself,
-		// Public so V7 runs, no tag, no existing versions — the same context
-		// the CLI validates in.
-		issues := manifest.ValidateInContext(m, manifest.Context{
-			Namespace: m.Namespace,
-			Name:      m.Name,
-			Public:    true,
-			Files:     files,
-		})
-		for _, ierr := range issues {
-			warning := manifest.IsWarning(ierr)
-			if warning {
-				res.WarnCount++
-			} else {
-				res.ErrorCount++
-			}
-			if issue, ok := manifest.AsIssue(ierr); ok {
-				res.Issues = append(res.Issues, Issue{Rule: issue.Rule, Path: issue.Path, Message: issue.Message, Warning: warning})
-				continue
-			}
-			res.Issues = append(res.Issues, Issue{Message: ierr.Error(), Warning: warning})
-		}
-		sort.SliceStable(res.Issues, func(i, j int) bool {
-			return !res.Issues[i].Warning && res.Issues[j].Warning
-		})
-	}
-
-	// Scan exactly what publish would ship when there is a manifest (the
-	// resolved include set); every regular file otherwise.
-	scanSet := files
-	if m != nil {
-		scanSet = manifest.ResolveInclude(m.Publish.Include, files)
-	}
-	loaded := make([]scanFile, 0, len(scanSet))
-	for _, fi := range scanSet {
+	loaded := make([]scanFile, 0, len(files))
+	for _, fi := range files {
 		if fi.Symlink {
-			continue // V4 already rejects symlinks
+			continue // no package ships one
 		}
 		content, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(fi.Path))) //nolint:gosec // paths come from WalkWorkspace
 		if err != nil {
@@ -167,8 +163,6 @@ func Run(dir string) (*Result, error) {
 	}
 	res.FileCount = len(loaded)
 
-	// S1 subset: magic bytes, never extensions — the inventory checks that
-	// reject a workspace at submit.
 	res.Inventory = scanS1(loaded)
 	for _, f := range res.Inventory {
 		if f.Severity != "info" {
@@ -176,15 +170,12 @@ func Run(dir string) (*Result, error) {
 		}
 	}
 
-	// S3/S4 over the embedded bundle. A bundle that will not load is a hard
-	// error, never a skipped scan: reporting PASSED over content the engine
-	// never examined is the failure mode to avoid.
-	bundle, err := ruleset.Load()
+	// A bundle that will not load is a hard error, never a skipped scan.
+	bundle, source, err := clivalidate.Embedded()
 	if err != nil {
-		return nil, fmt.Errorf("load embedded rule bundle: %w", err)
+		return nil, err
 	}
-	res.BundleVersion, res.BundleSource = bundle.Version(), "embedded"
-
+	res.BundleVersion, res.BundleSource = bundle.Version(), source
 	rf := make([]rules.File, len(loaded))
 	for i, f := range loaded {
 		rf[i] = rules.File{Path: f.path, Content: f.content}
@@ -196,14 +187,32 @@ func Run(dir string) (*Result, error) {
 			RuleID: f.RuleID, Scanner: f.Scanner,
 			Severity: string(f.Severity), Confidence: string(f.Confidence),
 			Title: f.Title, FilePath: f.FilePath,
-			LineStart: f.LineStart, LineEnd: f.LineEnd,
-			Excerpt: f.Excerpt, Taxonomy: f.Taxonomy,
+			LineStart: f.LineStart, LineEnd: f.LineEnd, Excerpt: f.Excerpt,
 		})
 	}
-
-	res.Passed = res.ManifestError == "" && res.ErrorCount == 0 &&
-		res.InventoryFailing == 0 && len(res.Findings) == 0
+	res.Stages = scanStages(bundle.Version())
 	return res, nil
+}
+
+// scanStages are the stages scanAll ran, named as the CLI's check names
+// them, with the manifest rules among the ones it did not.
+func scanStages(bundle string) clivalidate.Stages {
+	return clivalidate.Stages{
+		Ran: []string{
+			"S1 inventory (binaries, nested archives, encoding)",
+			"S3 hidden content",
+			"S4 injection signatures (bundle " + bundle + ")",
+		},
+		NotRun: []string{
+			"manifest rules " + clivalidate.ManifestRules(),
+			"S2 secrets",
+			"S5 AI Review",
+			"S6 support scripts and undeclared tools",
+			"S7 declared MCP servers",
+			"S8 publisher signals",
+			"S9 the diff against the previous version",
+		},
+	}
 }
 
 // scanS1 runs the S1 subset over already-read file contents — the same

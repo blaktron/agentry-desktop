@@ -682,10 +682,12 @@ func (r *RunhostsAPI) Remove(name string, admin RunhostAdmin, removeImages, remo
 	if err := recs.Save(home); err != nil {
 		return err
 	}
-	if s, _ := settings.Load(); s.RunWhere == settings.RunWhereRunhostPrefix+name {
-		return setRunWhere(settings.RunWhereHere)
-	}
-	return nil
+	return settings.Update(func(s *settings.Settings) error {
+		if s.RunWhere == settings.RunWhereRunhostPrefix+name {
+			s.RunWhere = settings.RunWhereHere
+		}
+		return nil
+	})
 }
 
 // ChooseAdminKeyFile opens the native file dialog on ~/.ssh for a server's

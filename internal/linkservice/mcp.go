@@ -24,6 +24,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -105,6 +106,14 @@ func (e *rpcError) supported() []string {
 	_ = json.Unmarshal(e.Data, &d)
 	return d.Supported
 }
+
+// Where a request that got no answer stood. A request that was not sent
+// can be made again; one that was sent may have been carried out, whatever
+// happened to the server afterwards.
+var (
+	errNotSent  = errors.New("the installed server had ended before the request reached it")
+	errNoAnswer = errors.New("the installed server ended before it answered")
+)
 
 // message is one JSON-RPC message either way.
 type message struct {
@@ -374,6 +383,9 @@ func (c *rpcConn) answerServer(m message) {
 	_ = c.write(ans)
 }
 
+// write sends one message. Its error is errNotSent when no byte of the
+// message left, and errNoAnswer when some did: the server may have read
+// what it needs of a message cut short.
 func (c *rpcConn) write(m message) error {
 	b, err := json.Marshal(m)
 	if err != nil {
@@ -381,8 +393,21 @@ func (c *rpcConn) write(m message) error {
 	}
 	c.wmu.Lock()
 	defer c.wmu.Unlock()
-	_, err = c.w.Write(append(b, '\n'))
-	return err
+	switch n, err := c.w.Write(append(b, '\n')); {
+	case err == nil:
+		return nil
+	case n == 0:
+		return fmt.Errorf("%w: %w", errNotSent, err)
+	default:
+		return fmt.Errorf("%w: %w", errNoAnswer, err)
+	}
+}
+
+// ended is why the server's output ended, once it has.
+func (c *rpcConn) ended() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.err
 }
 
 func (c *rpcConn) call(ctx context.Context, method string, params any) (json.RawMessage, error) {
@@ -406,22 +431,36 @@ func (c *rpcConn) call(ctx context.Context, method string, params any) (json.Raw
 		}
 		m.Params = b
 	}
+	// A server that ended while nothing was asked of it is not written to:
+	// a child it left behind can hold its input open.
+	select {
+	case <-c.closed:
+		drop()
+		return nil, fmt.Errorf("%w: %w", errNotSent, c.ended())
+	default:
+	}
 	if err := c.write(m); err != nil {
 		drop()
-		return nil, fmt.Errorf("write to the installed server: %w", err)
+		return nil, err
 	}
-	select {
-	case ans := <-ch:
+	result := func(ans message) (json.RawMessage, error) {
 		if ans.Error != nil {
 			return nil, ans.Error
 		}
 		return ans.Result, nil
+	}
+	select {
+	case ans := <-ch:
+		return result(ans)
 	case <-c.closed:
+		// A server may answer and end at once.
+		select {
+		case ans := <-ch:
+			return result(ans)
+		default:
+		}
 		drop()
-		c.mu.Lock()
-		err := c.err
-		c.mu.Unlock()
-		return nil, fmt.Errorf("the installed server ended: %w", err)
+		return nil, fmt.Errorf("%w: %w", errNoAnswer, c.ended())
 	case <-ctx.Done():
 		drop()
 		if method != "initialize" && method != "server/discover" {
@@ -574,6 +613,10 @@ func (c *httpConn) post(ctx context.Context, m message, version, session string)
 	}
 	resp, err := c.client.Do(req)
 	if err != nil {
+		var op *net.OpError
+		if !errors.As(err, &op) || op.Op != "dial" {
+			err = fmt.Errorf("%w: %w", errNoAnswer, err)
+		}
 		return nil, nil, fmt.Errorf("reach the installed server at %s: %w", c.endpoint, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
@@ -633,9 +676,9 @@ func readEventStream(r io.Reader, id json.RawMessage) (*message, error) {
 		return m, nil
 	}
 	if err := sc.Err(); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %w", errNoAnswer, err)
 	}
-	return nil, errors.New("the installed server's event stream ended without the response")
+	return nil, fmt.Errorf("%w: its event stream held no response", errNoAnswer)
 }
 
 // httpProbe is Streamable HTTP's modern probe: a modern tools/list. A 4xx

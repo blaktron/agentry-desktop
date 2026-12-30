@@ -6,6 +6,7 @@
 //   #validate          Validate with a folder chosen: the action beside it
 //   #validate-nokey    the same without an AI Review key: add one
 //   #validate-clean    a clean folder answered with every list null
+//   #validate-scaffold a folder that still has a scaffold's lines
 //                      and no readErrors: PASSED, never the page's error
 //                      boundary
 //   #review-running    a review under way: the stage, time, turns, tokens
@@ -71,7 +72,10 @@ const views: Record<string, object> = {
     reason: "It has no finding the gate weighs, so the gate would be expected to publish it." },
   "report-held": { ...base, outcome: "needs_review", outcomeWords: "held for review",
     reason: "Its worst finding (high) is past the policy's auto-publish threshold, so the gate would be expected to send it to review.",
-    rules: { ...base.rules, findings: [hiddenComment] },
+    rules: { ...base.rules, findings: [hiddenComment], servers: [
+      { ref: "npm:@modelcontextprotocol/server-github@2025.4.8", status: "safe", checkedAt: "2026-12-28T04:10:00Z" },
+      { ref: "pypi:mcp-server-fetch@2025.4.7", status: "unreachable", error: "registry answered 502" },
+    ] },
     aiReview: { ...base.aiReview, findings: [{ scanner: "S5/C1_injection", severity: "high", title: "Text that tries to steer the model or the review", file: "AGENT.md" }] },
     reading: { summary: "AI Review withheld AGENT.md, so its text was not read; the README describes release notes.", findings: [], notRead: [{ file: "AGENT.md", why: "AI Review withheld it" }],
       withheld: [{ file: "package/AGENT.md", why: "AI Review flagged it: instruction (score 3)" }] } },
@@ -105,7 +109,13 @@ g.go = { app: {
   },
   ValidateAPI: { Run: async () => ({ passed: true, errorCount: 0, warnCount: 0, inventoryFailing: 0, fileCount: 4, bundleVersion: "0.3.2", bundleSource: "embedded",
     manifestName: "me/release-notes", manifestModes: ["autonomous"], manifestVersion: "0.1.0",
-    ...(clean ? { issues: null, inventory: null, findings: null } : { issues: [], inventory: [], findings: [], readErrors: [] }) }) },
+    stages: { ran: ["manifest rules V1-V5, V7-V11", "S1 inventory (binaries, nested archives, encoding)", "S3 hidden content", "S4 injection signatures (bundle 0.3.2)"],
+      notRun: ["S2 secrets", "S5 AI Review", "S6 support scripts and undeclared tools", "S7 declared MCP servers", "S8 publisher signals", "S9 the diff against the previous version"] },
+    ...(clean ? { issues: null, inventory: null, findings: null, unfinished: null }
+      : hash === "validate-scaffold" ? { passed: false, issues: [], inventory: [], findings: [], readErrors: [], unfinished: [
+        { file: "agent.yaml", marker: "TODO summary", message: "summary is the scaffold's TODO line; write one line saying what this QuickAgent does" },
+        { file: "LICENSE", line: 1, marker: "placeholder licence note", message: "replace the note with the full text of the licence agent.yaml declares" }] }
+      : { issues: [], inventory: [], findings: [], readErrors: [], unfinished: [] }) }) },
   RunAPI: { ForgetRun: async () => undefined, ShowRunFolder: async () => undefined },
   App: { ChooseDirectory: async () => DIR, OpenExternal: async () => undefined },
 } };

@@ -16,7 +16,8 @@ import { codingAgentName } from "./CodingAgents";
 import RunPanel from "./RunPanel";
 import { ChangedInstallNotice } from "./ChangedInstall";
 import type { ChangedInstall } from "../changedInstall";
-import { advisoryWords } from "../advisory";
+import { advisoryWords, serverCheck } from "../advisory";
+import { retiredNote } from "../attestation";
 import ToolsPanel from "./ToolsPanel";
 import { BrowserOpenURL } from "../host";
 import { heldForm, offersEdit } from "../edit";
@@ -533,6 +534,7 @@ export default function AgentPage({
               {prov?.state === "verified" && (
                 <>
                   <div className="kv"><span className="k">signing key</span><span className="mono">{prov.keyId}</span></div>
+                  {retiredNote(prov) && <div className="kv"><span className="k">note</span>{retiredNote(prov)}</div>}
                   {prov.rulesetVersion && <div className="kv"><span className="k">scanned with</span>ruleset {prov.rulesetVersion}{prov.judgeModel ? `, judge ${prov.judgeModel}` : ""}</div>}
                   <p className="muted small">
                     The DSSE signature covers the digest the registry declares for this version.
@@ -659,16 +661,15 @@ function MCPSection({
           <h3>Declared servers, per the registry</h3>
           <table className="plain">
             <thead>
-              <tr><th>server</th><th>status</th><th>advisories</th></tr>
+              <tr><th>server</th><th>last check</th><th>advisories</th></tr>
             </thead>
             <tbody>
               {info.vulnerabilities.map((v) => (
                 <tr key={v.ref}>
                   <td className="mono">{v.ref}</td>
                   <td>
-                    {v.status}
+                    <RevealText text={serverCheck(v, true).text} />
                     {v.rating ? <> <Sev severity={v.rating} /></> : null}
-                    {v.error ? <span className="muted small"> {v.error}</span> : null}
                   </td>
                   <td className="small">
                     {(v.advisories ?? []).map((a) => (

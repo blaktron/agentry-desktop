@@ -1097,14 +1097,7 @@ func (m *MeetingAPI) OpenPrivacySettings(which string) error {
 
 // saveMeetingNotes changes Meeting notes' settings, never its switch.
 func saveMeetingNotes(change func(*settings.MeetingNotes) error) error {
-	st, err := settings.Load()
-	if err != nil {
-		return err
-	}
-	if err := change(&st.MeetingNotes); err != nil {
-		return err
-	}
-	return settings.Save(st)
+	return settings.Update(func(s *settings.Settings) error { return change(&s.MeetingNotes) })
 }
 
 // SetProfile picks the language profile; a model chosen for another

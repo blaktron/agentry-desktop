@@ -10,6 +10,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -262,10 +264,15 @@ func TestPublisherListSendsTheCoresFilters(t *testing.T) {
 	if len(calls) != 2 {
 		t.Fatalf("calls: %v", calls)
 	}
-	for _, want := range []string{"namespace=pat", "q=incident+50%25_", "state=retired", "forks=only", "sort=installs"} {
-		if !strings.Contains(calls[0], want) {
-			t.Fatalf("list query %q lacks %q", calls[0], want)
-		}
+	// Compared decoded: a space may travel as "+" or "%20".
+	path, raw, _ := strings.Cut(calls[0], "?")
+	got, err := url.ParseQuery(raw)
+	if err != nil {
+		t.Fatalf("list query %q: %v", calls[0], err)
+	}
+	want := url.Values{"namespace": {"pat"}, "q": {"incident 50%_"}, "state": {"retired"}, "forks": {"only"}, "sort": {"installs"}}
+	if path != "GET /api/v1/agents" || !reflect.DeepEqual(got, want) {
+		t.Fatalf("list query %q: %v, want %v", calls[0], got, want)
 	}
 	if calls[1] != "GET /api/v1/agents?namespace=pat&sort=newest" {
 		t.Fatalf("unknown filters were sent: %q", calls[1])

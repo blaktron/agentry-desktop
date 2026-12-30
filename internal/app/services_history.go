@@ -75,7 +75,8 @@ func refOrEmpty(ref string) string {
 }
 
 // localOutcome is how a run on this computer ended: stopped when its
-// context was cancelled (Stop, or quitting), else the engine's status.
+// context was cancelled (Stop, or quitting) or the person's Chat idle
+// timeout ended it, else the engine's status.
 func localOutcome(ctx context.Context, res *run.Result) (string, int) {
 	switch {
 	case ctx.Err() != nil:
@@ -88,6 +89,8 @@ func localOutcome(ctx context.Context, res *run.Result) (string, int) {
 		return runhistory.OutcomeError, 0
 	case res.Status == "ok":
 		return runhistory.OutcomeOK, 0
+	case res.IdleEndSeconds > 0:
+		return runhistory.OutcomeStopped, res.ExitCode
 	case res.ExitClass == "blocked":
 		return runhistory.OutcomeBlocked, res.ExitCode
 	default:
@@ -118,10 +121,13 @@ func recordLocal(ctx context.Context, app *App, kind string, l *liveRun, ref str
 			e.Model = res.SavedModel.Name
 		}
 		if res.Status != "ok" {
-			e.ExitClass, e.Cause = res.ExitClass, res.Error
+			e.ExitClass, e.Cause, e.Reason = res.ExitClass, res.Error, res.Reason.Clean()
 		}
 	} else if err != nil && outcome == runhistory.OutcomeError {
 		e.Cause = err.Error()
+		if refused := run.Refused(l.id, ref, err); refused != nil {
+			e.ExitCode, e.ExitClass, e.Reason = refused.ExitCode, refused.ExitClass, refused.Reason
+		}
 	}
 	// A chat ends by the person's End or its idle timeout, with its dialog
 	// in front: listed, never raised.
@@ -248,7 +254,7 @@ func recordHosted(app *App, reg string, h *hostedrun.Run, dir string) {
 		Outcome: outcome, ExitClass: h.ExitClass, Folder: cleanAbs(dir),
 	}
 	if outcome != hostedrun.OutcomeSucceeded {
-		e.Cause = h.Error
+		e.Cause, e.Reason = h.Error, h.Receipt.Reason.Clean()
 	}
 	app.noticed(hostedEntry(reg, h), h.Status != hostedrun.StatusCancelled, shownAt(hostedKind(h))...)
 	record(e)
@@ -432,7 +438,10 @@ type RecentRunView struct {
 	ExitClassMeaning string `json:"exitClassMeaning,omitempty"`
 	RetryLikelyHelps bool   `json:"retryLikelyHelps,omitempty"`
 	Cause            string `json:"cause,omitempty"`
-	LogKept          bool   `json:"logKept,omitempty"`
+	// Reason says why a failed run stopped, in the CLI's closed words, when
+	// the record names it.
+	Reason  *receipt.Reason `json:"reason,omitempty"`
+	LogKept bool            `json:"logKept,omitempty"`
 	// State is a run In Agentry's place in the site's words; Tone is ok,
 	// bad or warn.
 	State string `json:"state,omitempty"`
@@ -495,13 +504,17 @@ func entryView(e runhistory.Entry) RecentRunView {
 			h.Status, h.Outcome = hostedrun.StatusCancelled, ""
 		}
 		v.State, v.Tone = hostedrun.State(h), hostedrun.Read(h).Tone
-		if e.Outcome != hostedrun.OutcomeSucceeded && e.ExitClass != "" {
-			v.ExitClassMeaning, v.RetryLikelyHelps = exitClassWords(e.ExitClass, 0)
+		if e.Outcome != hostedrun.OutcomeSucceeded {
+			v.Reason = e.Reason.Clean()
+			if e.ExitClass != "" {
+				v.ExitClassMeaning, v.RetryLikelyHelps = exitClassWords(e.ExitClass, 0)
+			}
 		}
 	} else {
 		v.Tone = localTone(e.Outcome)
 		if e.Outcome == runhistory.OutcomeError || e.Outcome == runhistory.OutcomeBlocked {
 			v.ExitClassMeaning, v.RetryLikelyHelps = exitClassWords(e.ExitClass, e.ExitCode)
+			v.Reason = e.Reason.Clean()
 		}
 	}
 	return v
@@ -949,12 +962,7 @@ func (r *RunAPI) DownloadHostedOutput(reg, runID string) (*HostedRecordView, err
 // SetRememberRuns turns Remember recent runs on or off. Off clears the
 // history and stops its writes; no run folder is touched either way.
 func (s *SettingsAPI) SetRememberRuns(on bool) (*RunDefaultsView, error) {
-	st, err := settings.Load()
-	if err != nil {
-		return nil, err
-	}
-	st.RememberRuns = &on
-	if err := settings.Save(st); err != nil {
+	if err := settings.Update(func(s *settings.Settings) error { s.RememberRuns = &on; return nil }); err != nil {
 		return nil, err
 	}
 	if !on {

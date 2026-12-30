@@ -129,7 +129,7 @@ func (b *BuildAPI) ReviseInAgentry(reg, ns, name, instructions, problems string)
 		Revises: ns + "/" + name + "@" + rel.Version, Instructions: instructions, Problems: problems})
 	if err != nil {
 		if refusal := hostedrun.RefusalOf(err); refusal != nil {
-			return hostedDraftRefusal(refusal), nil
+			return draftRefusal(refusal), nil
 		}
 		return nil, err
 	}

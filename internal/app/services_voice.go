@@ -718,11 +718,7 @@ func (v *VoiceAPI) StartHosted(reg, job string, samples, urls []string, brief st
 }
 
 func voiceRefusal(r *hostedrun.Refusal) *VoiceHostedStartView {
-	out := &VoiceHostedStartView{Refusal: r.Slug, Detail: r.Detail}
-	if out.Detail == "" {
-		out.Detail = r.Sentence()
-	}
-	return out
+	return &VoiceHostedStartView{Refusal: r.Slug, Detail: r.DetailOnly()}
 }
 
 // HostedWithAI is Edit with AI on the Cloud Voice page: the Voice Writer In

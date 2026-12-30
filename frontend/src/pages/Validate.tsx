@@ -1,9 +1,10 @@
-// The author drop-zone: point at a local agent folder and run the same checks
-// the registry runs at publish time (the same Go packages, embedded in this
-// app, so the result is the registry's). For a folder chosen with the picker it
-// also offers Review Your QuickAgents locally: the built-in Examiner over the
-// same folder, after a native dialog, followed in its own dialog and card.
-// Validate itself is the same with or without it.
+// The author drop-zone: point at a local agent folder and run `agentry
+// validate` over it (the CLI's own package, embedded in this app). That is
+// some of the registry's stages, so the verdict says which ran here and which
+// only the registry runs. For a folder chosen with the picker it also offers
+// Review Your QuickAgents locally: the built-in Examiner over the same folder,
+// after a native dialog, followed in its own dialog and card. Validate itself
+// is the same with or without it.
 import { useState } from "react";
 import * as ValidateAPI from "../../bindings/github.com/blaktron/agentry-desktop/internal/app/validateapi";
 import { ChooseDirectory } from "../../bindings/github.com/blaktron/agentry-desktop/internal/app/app";
@@ -11,6 +12,7 @@ import * as validate from "../../bindings/github.com/blaktron/agentry-desktop/in
 import { Button, Card, ErrorBox, Excerpt, Input, ModeBadges, Notice, PageHeader, Sev, Spinner, Toolbar } from "../ui";
 import { startReview } from "../reviews";
 import { ReviewAction } from "./ReviewAction";
+import { UnfinishedLines, ValidateStages } from "./ValidateParts";
 
 export default function Validate({ registry, onOpenSettings }: {
   /** The registry a review asks for its public policy and server records. */
@@ -111,7 +113,8 @@ function ResultView({ r }: { r: validate.Result }) {
   const inventory = r.inventory ?? [];
   const findings = r.findings ?? [];
   const readErrors = r.readErrors ?? [];
-  const totalProblems = r.errorCount + r.inventoryFailing + findings.length;
+  const unfinished = r.unfinished ?? [];
+  const totalProblems = r.errorCount + r.inventoryFailing + findings.length + unfinished.length;
   return (
     <div>
       <Card>
@@ -129,7 +132,10 @@ function ResultView({ r }: { r: validate.Result }) {
         </p>
         {r.manifestError && <Notice tone="warn">{r.manifestError}</Notice>}
         {readErrors.map((e, i) => <div key={i} className="error-box" role="alert">{e}</div>)}
+        <ValidateStages stages={r.stages} />
       </Card>
+
+      {unfinished.length > 0 && <Card><UnfinishedLines lines={unfinished} /></Card>}
 
       {issues.length > 0 && (
         <Card>
@@ -183,8 +189,7 @@ function ResultView({ r }: { r: validate.Result }) {
       </Card>
 
       <p className="muted small">
-        A passing scan means these detectors found nothing — the same claim, no more,
-        that the registry&apos;s report card makes.
+        A pass means the checks that ran here found nothing, and no more than that.
       </p>
     </div>
   );

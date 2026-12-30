@@ -61,10 +61,10 @@ func fastConnect(t *testing.T, wait time.Duration) {
 // vault returns none, and the app has nowhere to put one.
 func TestAStartsViewHasNoPlaceForAToken(t *testing.T) {
 	for _, typ := range []reflect.Type{reflect.TypeOf(HostedStartView{}), reflect.TypeOf(HostedRunView{})} {
-		for i := range typ.NumField() {
-			name := strings.ToLower(typ.Field(i).Name + " " + typ.Field(i).Tag.Get("json"))
+		for _, f := range reflect.VisibleFields(typ) {
+			name := strings.ToLower(f.Name + " " + f.Tag.Get("json"))
 			if strings.Contains(name, "token") {
-				t.Errorf("%s.%s", typ.Name(), typ.Field(i).Name)
+				t.Errorf("%s.%s", typ.Name(), f.Name)
 			}
 		}
 	}

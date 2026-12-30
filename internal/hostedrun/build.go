@@ -63,16 +63,14 @@ func DecideBuild(f BuildFacts) Offer {
 		return Offer{}
 	}
 	o := Offer{Offered: true}
-	switch {
-	case !f.Runs:
+	if !f.Runs {
 		o.Reason = "This registry does not run anything In Agentry, so a pack is made on this computer here."
-	case !f.ScopesKnown:
-		o.Reason = "This registry did not say what the stored token may do, so the app cannot tell whether it may start a build."
-		o.Remedy = "Sign in again from Settings."
-	case !has(f.Scopes, ScopeRunWrite) || !has(f.Scopes, ScopeRunRead) || !has(f.Scopes, ScopeKnowledgeRead) || !has(f.Scopes, ScopeKnowledgeWrite):
-		o.Reason = "The token stored for this registry does not carry " + ScopeRunRead + ", " + ScopeRunWrite + ", " +
-			ScopeKnowledgeRead + " and " + ScopeKnowledgeWrite + ", which a build In Agentry needs. It was minted before this app asked for them."
-		o.Remedy = "Sign in again from Settings to mint a token that carries them."
+		return o
+	}
+	if o.Reason, o.Remedy = tokenGap(f.ScopesKnown, f.Scopes, "a build", ScopeRunRead, ScopeRunWrite, ScopeKnowledgeRead, ScopeKnowledgeWrite); o.Reason != "" {
+		return o
+	}
+	switch {
 	case !f.StatusKnown:
 		o.Reason = "The registry did not answer whether it is taking hosted runs."
 		o.Remedy = "Try again, or build it on this computer."
@@ -84,8 +82,7 @@ func DecideBuild(f BuildFacts) Offer {
 		o.Remedy = "Create it on this computer with your own model provider, for no credits, then Copy to Cloud, where its scan is 1 credit; or upgrade to Pro."
 		o.Upgrade = true
 	case f.Active != nil:
-		o.Reason = "This account already has " + ActiveWhat(f.Active) + " In Agentry in flight. Agentry runs one at a time."
-		o.Remedy = "Wait for it to finish, or cancel it."
+		o.Reason, o.Remedy = accountBusy(f.Active)
 	default:
 		o.Available = true
 	}
@@ -107,7 +104,7 @@ func CanContinue(r *Run) bool {
 		return false
 	}
 	switch r.Outcome {
-	case "budget", "timeout", "interrupted":
+	case OutcomeBudget, OutcomeTimeout, OutcomeInterrupted:
 		return true
 	}
 	return r.Build != nil && r.Build.Note == "changed"

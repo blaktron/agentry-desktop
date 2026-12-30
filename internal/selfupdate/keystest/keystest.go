@@ -18,7 +18,7 @@ import (
 // test exercises the same path a committed key takes.
 func Key(t *testing.T, name string, retired bool) (minisign.PrivateKey, selfupdate.KeyEntry) {
 	t.Helper()
-	pub, priv, err := minisign.GenerateKey(rand.Reader)
+	pub, priv, err := minisign.GenerateEdDSAKey(rand.Reader)
 	if err != nil {
 		t.Fatalf("generating a test key: %v", err)
 	}
