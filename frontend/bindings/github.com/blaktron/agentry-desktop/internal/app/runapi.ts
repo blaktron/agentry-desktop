@@ -776,6 +776,15 @@ export function OpenRunPDF(runID: string, rel: string): $CancellablePromise<void
 }
 
 /**
+ * OutputFolderRefusal is outputFolderRefusal for the run setup, which asks as
+ * a folder is picked for a run on this computer and before one starts. A run
+ * In Agentry downloads into its folder and gives it to no container here.
+ */
+export function OutputFolderRefusal(dir: string): $CancellablePromise<string> {
+    return $Call.ByName("github.com/blaktron/agentry-desktop/internal/app.RunAPI.OutputFolderRefusal", dir);
+}
+
+/**
  * PasteRedirect hands the consent in progress the address the browser ended
  * on, where it was on another computer and that page did not load. The
  * consent checks its state before it takes the code in it; an address that

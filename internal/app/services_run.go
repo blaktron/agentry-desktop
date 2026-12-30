@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -1599,6 +1600,28 @@ func mcpViewOf(info *run.MCPInfo) *MCPView {
 		v.ToolRows = append(v.ToolRows, MCPToolRow{Tool: row.Tool, GrantedBy: row.GrantedBy})
 	}
 	return v
+}
+
+// containersOS is the system whose rule an output folder is held to; a test
+// substitutes its own.
+var containersOS = runtime.GOOS
+
+// outputFolderRefusal says why the containers of a run on this computer
+// cannot be given dir as its output folder, "" when they can. The rule and
+// its words are the engine's own, which refuses the same folder when a run
+// starts.
+func outputFolderRefusal(dir string) string {
+	if err := engine.CheckMountable(dir, containersOS); err != nil {
+		return "The output folder " + dir + " " + err.Error() + "."
+	}
+	return ""
+}
+
+// OutputFolderRefusal is outputFolderRefusal for the run setup, which asks as
+// a folder is picked for a run on this computer and before one starts. A run
+// In Agentry downloads into its folder and gives it to no container here.
+func (r *RunAPI) OutputFolderRefusal(dir string) string {
+	return outputFolderRefusal(dir)
 }
 
 // emptyNotNil keeps JSON arrays arrays — the frontend maps over them.

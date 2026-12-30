@@ -200,3 +200,53 @@ test("a run In Agentry needs nothing from this machine: no setup is shown and th
   assert.equal(panel.querySelector("[data-setup-gap]"), null);
   assert.doesNotMatch(why(panel), /container engine|ANTHROPIC_API_KEY/);
 });
+
+test("an output folder the containers cannot be given is refused as it is picked, and one already in the field holds a run here", async () => {
+  const setup: Setup = { dockerOk: true, modelReady: true, modelGap: "", imagesReady: true, keysStored: ["anthropic"], policyExists: true, provider: "anthropic", model: "claude-sonnet-5-5", apiKeyEnv: "ANTHROPIC_API_KEY", timeoutSeconds: 900, maxTurns: 60, engine: { kind: "docker", version: "28.0", summary: "docker 28.0" } };
+  mocks(setup, { dockerOk: true, state: "ready" });
+  const app = g.go.app;
+  const share = "\\\\nas\\team\\runs", other = "\\\\nas\\team\\more";
+  // Run defaults still hold a folder on a share, saved by an older version.
+  app.SettingsAPI.RunDefaults = async () => ({ outputDir: share, where: "here" });
+  app.RunAPI.ProfileStatus = async () => ({ ...profile, intake: [] });
+  app.RunAPI.OutputFolderRefusal = async (dir: string) => (dir.startsWith("\\\\") ? `The output folder ${dir} is a network share.` : "");
+  let picked = other;
+  app.App.ChooseDirectory = async () => picked;
+  const panel = await open("review");
+  const field = () => Array.from(panel.querySelectorAll<HTMLInputElement>("input[readonly]")).find((f) => /^output folder/.test(f.placeholder))!;
+
+  assert.equal(field().value, share);
+  assert.equal(runButton(panel).disabled, true);
+  assert.equal(why(panel), `The output folder ${share} is a network share.`);
+
+  // A pick the rule refuses is said beside the field and not taken.
+  await settle(() => button(panel, /^Choose…$/).click());
+  assert.equal(field().value, share);
+  assert.ok(text(panel).includes(`The output folder ${other} is a network share.`), text(panel));
+
+  // One on a drive is taken: both sentences go, and Run is on.
+  picked = "D:\\runs";
+  await settle(() => button(panel, /^Choose…$/).click());
+  assert.equal(field().value, picked);
+  assert.ok(!text(panel).includes("network share"), text(panel));
+  assert.equal(runButton(panel).disabled, false, `Run is still off: ${why(panel)}`);
+});
+
+test("a run In Agentry downloads into any folder, one on a network share included", async () => {
+  const setup: Setup = { dockerOk: false, dockerErr: "no engine answered", modelReady: false, modelGap: "no key", imagesReady: false, keysStored: [], provider: "anthropic", model: "m", apiKeyEnv: "ANTHROPIC_API_KEY", timeoutSeconds: 900, maxTurns: 60 };
+  mocks(setup, { dockerOk: false, state: "manual", os: "linux" });
+  const app = g.go.app;
+  const share = "\\\\nas\\team\\runs", other = "\\\\nas\\team\\more";
+  app.RunAPI.HostedAvailability = async () => ({ offered: true, available: true, reason: "", credits: 0 });
+  app.RunAPI.AttachHostedRun = async () => ({ run: null });
+  app.RunAPI.OutputFolderRefusal = async (dir: string) => `The output folder ${dir} is a network share.`;
+  app.SettingsAPI.RunDefaults = async () => ({ outputDir: share, where: "agentry" });
+  app.App.ChooseDirectory = async () => other;
+  const panel = await open("review");
+  await settle();
+  const field = () => Array.from(panel.querySelectorAll<HTMLInputElement>("input[readonly]")).find((f) => /^output folder/.test(f.placeholder))!;
+  assert.equal(field().value, share);
+  await settle(() => button(panel, /^Choose…$/).click());
+  assert.equal(field().value, other);
+  assert.ok(!text(panel).includes("is a network share"), text(panel));
+});

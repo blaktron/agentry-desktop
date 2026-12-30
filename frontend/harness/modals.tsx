@@ -79,6 +79,8 @@
 //                           Repeat off, with the plan and the way up
 //   #runpanel-schedule-hosted-gap  Schedule In Agentry refused
 //                           secret-not-kept: the secrets asked for, kept
+//   #runpanel-step-review-share  the same with a saved output folder on a
+//                           network share, which holds Run
 //   #runpanel-step-review-long  the same with an intake prompt as long as
 //                           binary-reverse-engineer's: the label wraps and
 //                           every value keeps its width
@@ -429,7 +431,7 @@ const runDefaults = {
   unsafeMode: unsafeShape,
   timeoutSeconds: 900, maxTurns: 60, policyPath: "~/.agentry/runner/policy.yaml",
   where: view.startsWith("runpanel-default-agentry") ? "agentry" : "here",
-  outputDir: view === "runpanel-default-folder" || view.startsWith("runpanel-schedule") ? "/home/me/agentry-runs" : "",
+  outputDir: view === "runpanel-step-review-share" ? "\\\\nas\\team\\agentry-runs" : view === "runpanel-default-folder" || view.startsWith("runpanel-schedule") ? "/home/me/agentry-runs" : "",
   chatIdleTimeoutSeconds: 0,
   runsAtOnce: 1,
   runsAtOnceMax: 6,
@@ -567,6 +569,7 @@ const STEP_OF: Record<string, StepKey> = {
   "runpanel-voice": "review",
   "runpanel-design": "review",
   "runpanel-step-review-long": "review",
+  "runpanel-step-review-share": "review",
   "runpanel-schedule": "review",
   "runpanel-schedule-gaps": "review",
   "runpanel-schedule-windows": "review",
@@ -657,6 +660,9 @@ g.go = { app: {
         { id: "o1", name: "GPT", provider: "openai", model: "gpt-5.5", default: false, code: "key-missing", refusal: "Key missing: add its key in Settings → Models." },
       ],
     } : { models: [] }),
+    // The engine's words for a folder on a network share, on Windows.
+    OutputFolderRefusal: async (dir: string) => dir.startsWith("\\\\")
+      ? `The output folder ${dir} is a network share or a long-form path, which the container engine cannot give a run's containers; use a folder on a local drive (C:\\…).` : "",
     QueuedRuns: async () => [],
     CancelQueuedRun: async () => {},
     // Go's word on a source answer: an http address is refused as the CLI
@@ -785,7 +791,7 @@ g.go = { app: {
         : { exists: false },
     }),
   },
-  App: { OpenExternal: async () => {}, ChooseFiles: async () => [] },
+  App: { OpenExternal: async () => {}, ChooseFiles: async () => [], ChooseDirectory: async () => "\\\\nas\\team\\another-folder" },
 } };
 g.go.app.SettingsAPI.OpenUpgrade = async () => {};
 g.go.app.SettingsAPI.ReportBug = async () =>

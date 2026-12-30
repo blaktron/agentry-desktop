@@ -187,6 +187,10 @@ export default function RunPanel({
   const [uploading, setUploading] = useState<string | null>(null);
   const [uploadNote, setUploadNote] = useState<string | null>(null);
   const [outDir, setOutDir] = useState(f0?.outDir ?? "");
+  // Why the folder just picked was not taken, and why the one in the field
+  // cannot be used for a run here.
+  const [outDirErr, setOutDirErr] = useState("");
+  const [outDirRefusal, setOutDirRefusal] = useState("");
   // Settings → Runs: the saved output folder
   // fills the field and where to run pre-selects the Where step, until the
   // person chooses otherwise for this run.
@@ -630,6 +634,21 @@ export default function RunPanel({
   const presetModelMissing = !!presetStep?.locked && !presetStep.pick;
   const modelRecap = presetModelRecap(preset, presetStep, model);
   const schedulingThere = scheduling && inAgentry;
+  // A run on this computer gives its output folder to its containers, which
+  // some folders cannot be given to: one is refused as it is picked, and one
+  // chosen before this run was to be here, or saved in Settings, holds Run. A
+  // run In Agentry or on a runhost only downloads into it.
+  const bindsOutDir = !inAgentry && !onRunhost;
+  useEffect(() => {
+    setOutDirErr("");
+    setOutDirRefusal("");
+    if (!bindsOutDir || !outDir.trim()) return;
+    let live = true;
+    // A check that cannot be made holds nothing: the engine refuses the
+    // folder itself when the run starts.
+    RunAPI.OutputFolderRefusal(outDir.trim()).then((why) => live && setOutDirRefusal(why)).catch(() => {});
+    return () => { live = false; };
+  }, [bindsOutDir, outDir]);
   const whenSays = scheduling ? whenProblem(when) : null;
   const blockers: string[] = [];
   if ((mode === "interactive" || sessionInAgentry) && chatLive) {
@@ -713,6 +732,7 @@ export default function RunPanel({
   // The ask for the declared secrets the account does not keep has its own
   // Save and start; Run waits while it is open.
   const asking = inAgentry && hostedRefusal?.refusal === "secret-missing" && (hostedRefusal.missing?.length ?? 0) > 0;
+  if (outDirRefusal) blockers.push(outDirRefusal);
   if (asking) blockers.push("Enter the secrets this run needs above and start (an optional one may stay empty) — or Cancel.");
   // The servers Agentry keeps no connection to for this version: connected
   // in the browser, then the start is made again.
@@ -893,9 +913,13 @@ export default function RunPanel({
   }
 
   async function pickOutDir() {
+    setOutDirErr("");
     try {
       const dir = await ChooseDirectory("Choose the output folder");
-      if (dir) setOutDir(dir);
+      if (!dir) return;
+      const refusal = bindsOutDir ? await RunAPI.OutputFolderRefusal(dir) : "";
+      if (refusal) setOutDirErr(refusal);
+      else setOutDir(dir);
     } catch (e) {
       setRunErr(String(e));
     }
@@ -2078,6 +2102,7 @@ export default function RunPanel({
                   <Button onClick={() => setOutDir(defaults?.outputDir ?? "")} disabled={running}>Default</Button>
                 )}
               </div>}
+              {outDirErr && <ErrorBox error={outDirErr} />}
               </>)}
               {!inAgentry && !sessionInAgentry && (
                 <SendTo
