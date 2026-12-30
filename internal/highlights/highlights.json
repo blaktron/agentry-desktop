@@ -1,6 +1,15 @@
 {
   "versions": [
     {
+      "version": "0.7.61",
+      "highlights": [
+        "A run that is refused or stops early says why in a sentence, on its card and in the runs list.",
+        "Updating or uninstalling a QuickAgent keeps the text you wrote below its section in AGENTS.md.",
+        "If the disk fills during a meeting, the recording so far is kept and you are told why it ended.",
+        "Validate lists the checks that ran here, those only the registry runs, and lines a template left to fill in."
+      ]
+    },
+    {
       "version": "0.7.60",
       "highlights": [
         "Set up Teams, Google Chat and SMS through your own relay from the Messengers card, with a file you choose.",

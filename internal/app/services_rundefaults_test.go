@@ -7,10 +7,12 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/blaktron/agentry-cli/pkg/configdir"
+	"github.com/blaktron/agentry-cli/pkg/runner/engine"
 	"github.com/blaktron/agentry-cli/pkg/runner/policy"
 	"github.com/blaktron/agentry-cli/pkg/runner/session"
 
@@ -123,6 +125,44 @@ func TestChoosingTheOutputFolderDoesNotPickItForInputs(t *testing.T) {
 	}
 	if err := app.requirePicked("input", filepath.Join(saved, "a.txt")); err == nil {
 		t.Fatal("choosing the default output folder admitted an input inside it")
+	}
+}
+
+// A folder on a network share cannot be given to a run's containers on
+// Windows: it is refused as it is picked, in the engine's words, and the
+// folder saved before stays. A folder on a drive is saved, and elsewhere the
+// rule holds nothing.
+func TestAFolderTheContainersCannotBeGivenIsRefusedWhenPicked(t *testing.T) {
+	const share, drive = `\\nas\team\runs`, `D:\runs`
+	app, s := runDefaultsApp(t, drive)
+	containersOS = "windows"
+	t.Cleanup(func() { containersOS = runtime.GOOS })
+	if v, err := s.ChooseDefaultOutputDir(); err != nil || v.OutputDir != drive {
+		t.Fatalf("a folder on a drive: %+v, %v", v, err)
+	}
+	why := "The output folder " + share + " " + engine.CheckMountable(share, "windows").Error() + "."
+	if !strings.Contains(why, "network share") {
+		t.Fatalf("the engine's words changed: %s", why)
+	}
+	app.pickDirectory = func(context.Context, string) (string, error) { return share, nil }
+	if _, err := s.ChooseDefaultOutputDir(); err == nil || err.Error() != why {
+		t.Fatalf("a folder on a share: %v\nwant %s", err, why)
+	}
+	if st, err := settings.Load(); err != nil || st.DefaultOutputDir != drive {
+		t.Fatalf("the refused folder changed the saved one: %q, %v", st.DefaultOutputDir, err)
+	}
+	r := &RunAPI{app: app}
+	if got := r.OutputFolderRefusal(share); got != why {
+		t.Errorf("the run setup is told %q, want %q", got, why)
+	}
+	for _, dir := range []string{"", drive} {
+		if got := r.OutputFolderRefusal(dir); got != "" {
+			t.Errorf("the run setup is told %q of %q", got, dir)
+		}
+	}
+	containersOS = "linux"
+	if got := r.OutputFolderRefusal(share); got != "" {
+		t.Errorf("on Linux the run setup is told %q", got)
 	}
 }
 

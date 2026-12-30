@@ -500,6 +500,58 @@ func TestASamePinServerWideningAsksOnUpdate(t *testing.T) {
 	}
 }
 
+// TestAnUpdateThatFirstShipsSkillsAsks: an update whose version ships skills
+// the installed one did not names them and needs the person's word; the update
+// after it, which ships them still, asks nothing.
+func TestAnUpdateThatFirstShipsSkillsAsks(t *testing.T) {
+	isolate(t)
+	dest := t.TempDir()
+	e := NewEngine()
+	// prepare plans version, with or without skills, over what is installed.
+	prepare := func(version string, skills bool) *Plan {
+		t.Helper()
+		doc := map[string]any{
+			"schemaVersion": "2", "name": "demo", "namespace": "acme", "modes": []string{"autonomous"}, "version": version, "summary": "Test agent",
+			"entrypoints":  map[string]any{"instruction": "SKILL.md"},
+			"capabilities": map[string]any{"skills": skills},
+			"publish":      map[string]any{"include": []string{"SKILL.md", "agent.yaml", "skills/**"}},
+		}
+		reg := startRegistry(t, &fakeRegistry{version: version, manifestDoc: doc, archive: archiveWithManifest(t, doc)})
+		st, err := installed.Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i := range st.Records {
+			st.Records[i].Registry = strings.TrimRight(reg, "/")
+		}
+		if err := installed.Save(st); err != nil {
+			t.Fatal(err)
+		}
+		plan, err := e.Prepare(context.Background(), reg, "acme/demo@"+version, "claude-skill", dest)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return plan
+	}
+
+	if _, err := e.Confirm(prepare("1.0.0", false).ID, false, false, false); err != nil {
+		t.Fatal(err)
+	}
+	plan := prepare("1.1.0", true)
+	if !plan.RequiresWidenedConfirm || plan.Diff == nil || !slices.Equal(plan.Diff.Widened, []string{"adds skills: " + manifest.ShippedSkillsWords}) {
+		t.Fatalf("the update that first ships skills: %+v", plan.Diff)
+	}
+	if _, err := e.Confirm(plan.ID, false, false, false); err == nil {
+		t.Fatal("installed without the person's word")
+	}
+	if _, err := e.Confirm(plan.ID, false, true, false); err != nil {
+		t.Fatal(err)
+	}
+	if plan := prepare("1.2.0", true); plan.PrevVersion != "1.1.0" || plan.RequiresWidenedConfirm {
+		t.Fatalf("the next update asks again: previous %q, %+v", plan.PrevVersion, plan.Diff)
+	}
+}
+
 // demoManifest is acme/demo@1.0.0's manifest with the given capabilities
 // block (nil: none), shipping agent.yaml beside SKILL.md.
 func demoManifest(caps map[string]any) map[string]any {

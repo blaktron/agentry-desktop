@@ -236,7 +236,8 @@ func chatIdleTimeout() (int, error) {
 // folder and saves what it returned. The binding takes no path, so the
 // folder is the picker's and never the page's, and it is not added to this
 // session's picked set: it is an output folder, admitted at run time from
-// this file (App.requireOutputDir), never an input root. A cancelled picker
+// this file (App.requireOutputDir), never an input root. A folder a run's
+// containers cannot be given is refused and not saved. A cancelled picker
 // changes nothing.
 func (s *SettingsAPI) ChooseDefaultOutputDir() (*RunDefaultsView, error) {
 	return s.chooseDefaultOutputDir(s.app.pickDirectoryUnmarked)
@@ -249,6 +250,9 @@ func (s *SettingsAPI) chooseDefaultOutputDir(pick func(title string) (string, er
 		return nil, err
 	}
 	if dir != "" {
+		if why := outputFolderRefusal(dir); why != "" {
+			return nil, errors.New(why)
+		}
 		if err := settings.Update(func(s *settings.Settings) error { s.DefaultOutputDir = dir; return nil }); err != nil {
 			return nil, err
 		}

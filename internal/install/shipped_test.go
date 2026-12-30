@@ -65,6 +65,11 @@ func TestTheArchiveMayNotShipMoreThanConsented(t *testing.T) {
 	if err := holdToConsented(ship("aws-docs", "extra"), ship("aws-docs"), plan); err != nil {
 		t.Fatalf("a narrower archive was refused: %v", err)
 	}
+	skills := ship("aws-docs")
+	skills.Capabilities.Skills = true
+	if err := holdToConsented(ship("aws-docs"), skills, plan); err == nil {
+		t.Fatal("an archive shipping skills the resolve did not name was installed")
+	}
 	if got := installed.Snapshot(ship("aws-docs").Contract()); !slices.Equal(got.Knowledge, []string{"aws-docs"}) {
 		t.Fatalf("the recorded contract = %+v", got)
 	}
@@ -86,8 +91,8 @@ func TestThePlanSaysTheReleaseShipsSkills(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if plan.ShipsSkills != ships {
-			t.Errorf("a release whose manifest says %v: plan says %v", ships, plan.ShipsSkills)
+		if plan.Capabilities.Skills != ships {
+			t.Errorf("a release whose manifest says %v: plan says %v", ships, plan.Capabilities.Skills)
 		}
 	}
 }

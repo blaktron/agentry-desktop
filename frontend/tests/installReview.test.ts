@@ -32,9 +32,9 @@ async function rows(plan: Record<string, unknown>): Promise<string[][]> {
 }
 
 test("the skills a release ships are a line of what it declares, after its knowledge", async () => {
-  assert.deepEqual(await rows({ shipsSkills: true, capabilities: { knowledge: ["notes"] } }), [["knowledge", "ships notes"], ["skills", "the skills it ships"]]);
+  assert.deepEqual(await rows({ capabilities: { knowledge: ["notes"], skills: true } }), [["knowledge", "ships notes"], ["skills", "the skills it ships"]]);
 });
 
 test("a release that ships no skills has no such line", async () => {
-  assert.deepEqual(await rows({ shipsSkills: false, capabilities: { knowledge: ["notes"] } }), [["knowledge", "ships notes"]]);
+  assert.deepEqual(await rows({ capabilities: { knowledge: ["notes"] } }), [["knowledge", "ships notes"]]);
 });

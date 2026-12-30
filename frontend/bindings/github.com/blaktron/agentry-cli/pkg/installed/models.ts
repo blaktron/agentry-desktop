@@ -122,10 +122,21 @@ export class CapSnapshot {
     "browser"?: manifest$0.Browser | null;
 
     /**
+     * Skills is whether the release ships skills the run reads
+     * (capabilities.skills): shipping them for the first time is a widening
+     * the consent gate re-asks about. Absent in records written before
+     * skills were recorded, which reads as "ships none".
+     */
+    "skills"?: boolean;
+
+    /**
      * Desktop is the release's desktop line (capabilities.desktop): a new
-     * application on the person's computer, a tool added to one, or
-     * computer use, is a widening the consent gate re-asks about. Absent
-     * in records written before the line existed, which reads as "none".
+     * application on the person's computer, a tool added to one, its MCP
+     * server or its windows newly used, or computer use, is a widening the
+     * consent gate re-asks about. Each application's use is always written,
+     * as what the release's line means by it, so an entry without one is
+     * from a record that kept no use (see DiffCapabilities). Absent in
+     * records written before the line existed, which reads as "none".
      */
     "desktop"?: manifest$0.Desktop | null;
 
@@ -169,9 +180,9 @@ export class CapSnapshot {
         const $$createField14_0 = $$createType0;
         const $$createField15_0 = $$createType0;
         const $$createField16_0 = $$createType11;
-        const $$createField17_0 = $$createType13;
-        const $$createField18_0 = $$createType15;
-        const $$createField19_0 = $$createType17;
+        const $$createField18_0 = $$createType13;
+        const $$createField19_0 = $$createType15;
+        const $$createField20_0 = $$createType17;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("egressHosts" in $$parsedSource) {
             $$parsedSource["egressHosts"] = $$createField0_0($$parsedSource["egressHosts"]);
@@ -216,13 +227,13 @@ export class CapSnapshot {
             $$parsedSource["browser"] = $$createField16_0($$parsedSource["browser"]);
         }
         if ("desktop" in $$parsedSource) {
-            $$parsedSource["desktop"] = $$createField17_0($$parsedSource["desktop"]);
+            $$parsedSource["desktop"] = $$createField18_0($$parsedSource["desktop"]);
         }
         if ("persistent" in $$parsedSource) {
-            $$parsedSource["persistent"] = $$createField18_0($$parsedSource["persistent"]);
+            $$parsedSource["persistent"] = $$createField19_0($$parsedSource["persistent"]);
         }
         if ("subagents" in $$parsedSource) {
-            $$parsedSource["subagents"] = $$createField19_0($$parsedSource["subagents"]);
+            $$parsedSource["subagents"] = $$createField20_0($$parsedSource["subagents"]);
         }
         return new CapSnapshot($$parsedSource as Partial<CapSnapshot>);
     }

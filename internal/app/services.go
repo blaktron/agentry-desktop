@@ -1417,7 +1417,7 @@ func declaredLines(plan *install.Plan) []string {
 	if len(c.Knowledge) > 0 {
 		lines = append(lines, "knowledge: ships "+shippedKnowledgeText(plan))
 	}
-	if plan.ShipsSkills {
+	if c.Skills {
 		lines = append(lines, "skills: "+manifest.ShippedSkillsWords)
 	}
 	return lines

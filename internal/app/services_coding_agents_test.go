@@ -306,14 +306,20 @@ func TestContractDialogNamesShippedKnowledge(t *testing.T) {
 // The consent dialog names the skills a release ships, in the CLI's words and
 // after its knowledge; a release that ships none has no such line.
 func TestContractDialogNamesShippedSkills(t *testing.T) {
-	plan := &install.Plan{Namespace: "acme", Name: "demo", Version: "1.0.0", NeedsCapabilityConfirm: true, ShipsSkills: true,
-		Capabilities: installed.CapSnapshot{EgressHosts: []string{"api.example.com"}, Knowledge: []string{"notes"}}}
+	plan := &install.Plan{Namespace: "acme", Name: "demo", Version: "1.0.0", NeedsCapabilityConfirm: true,
+		Capabilities: installed.CapSnapshot{EgressHosts: []string{"api.example.com"}, Knowledge: []string{"notes"}, Skills: true}}
 	if got := contractConsentText(plan, nil); !strings.Contains(got, "  • knowledge: ships notes\n  • skills: the skills it ships\n") {
 		t.Fatalf("dialog:\n%s", got)
 	}
-	plan.ShipsSkills = false
+	plan.Capabilities.Skills = false
 	if got := contractConsentText(plan, nil); strings.Contains(got, "skills") {
 		t.Fatalf("a release with no skills names some:\n%s", got)
+	}
+	next := installed.Snapshot(manifest.Capabilities{Skills: true})
+	d := installed.DiffCapabilities(installed.Snapshot(manifest.Capabilities{}), next)
+	update := &install.Plan{Namespace: "acme", Name: "demo", Version: "1.1.0", PrevVersion: "1.0.0", RequiresWidenedConfirm: d.HasWidened(), Diff: &d, Capabilities: next}
+	if got := contractConsentText(update, nil); !strings.Contains(got, "widens what it may do:\n  • adds skills: the skills it ships\n") {
+		t.Fatalf("update dialog:\n%s", got)
 	}
 }
 

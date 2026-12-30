@@ -20,6 +20,7 @@ import (
 	"github.com/blaktron/agentry-cli/pkg/installed"
 	"github.com/blaktron/agentry-cli/pkg/runner/installdir"
 	"github.com/blaktron/agentry-cli/pkg/runner/persistent"
+	clivalidate "github.com/blaktron/agentry-cli/pkg/validate"
 
 	"github.com/blaktron/agentry-desktop/internal/install"
 )
@@ -188,6 +189,9 @@ func TestPersistentInstallableRefuses(t *testing.T) {
 			m.Capabilities.Filesystem.Read = manifest.FSAccess{Mode: manifest.FSModeWorkspace}
 		},
 		"a target host": func(m *manifest.Manifest) { m.Capabilities.TargetHosts = []string{"build"} },
+		"servers of its own": func(m *manifest.Manifest) {
+			m.Capabilities.MCPServers = []manifest.MCPServer{{NPM: "@acme/osv-mcp", Version: "1.2.3"}}
+		},
 	} {
 		m := base()
 		change(m)
@@ -197,6 +201,37 @@ func TestPersistentInstallableRefuses(t *testing.T) {
 	}
 	if len(rig.dialogs()) != 0 {
 		t.Fatalf("a refusal asked: %q", rig.dialogs())
+	}
+}
+
+// A release that also runs keeps the servers it declares for its runs. The
+// persistent agent made of it is not given them: the dialog says so, and lists
+// nothing they reach as something the agent may do.
+func TestThePersistentInstallDialogLeavesOutTheRunsServers(t *testing.T) {
+	m := &manifest.Manifest{SchemaVersion: "2", Namespace: "acme", Name: "helper", Version: "1.0.0", Modes: []manifest.Mode{manifest.ModePersistent, manifest.ModeAutonomous}}
+	m.Capabilities.Network.Egress.Hosts = []string{"api.example.com"}
+	m.Capabilities.MCPServers = []manifest.MCPServer{{NPM: "@acme/osv-mcp", Version: "1.2.3", Egress: []string{"vendor.example"}}}
+	if err := newPersistentRig(t).p.persistentInstallable(t.TempDir(), m); err != nil {
+		t.Fatalf("a release that also runs: %v", err)
+	}
+	plan := &install.Plan{Namespace: "acme", Name: "helper", Version: "1.0.0", Registry: "https://registry.example",
+		Capabilities: installed.Snapshot(m.Contract()), ServerReach: install.ServerReach(m.Capabilities)}
+	if len(plan.ServerReach) != 1 {
+		t.Fatalf("fixture: the plan's server reach is %q", plan.ServerReach)
+	}
+	got := persistentInstallText(plan, m, nil)
+	if want := "It is not given the MCP servers it declares for its runs (" + clivalidate.RunServers(m) + ")"; !strings.Contains(got, want) {
+		t.Errorf("the dialog does not say %q:\n%s", want, got)
+	}
+	if strings.Contains(got, "vendor.example") || !strings.Contains(got, "• network egress to api.example.com") {
+		t.Errorf("the dialog says of what it may do:\n%s", got)
+	}
+	if len(plan.ServerReach) != 1 {
+		t.Error("the dialog changed the plan")
+	}
+	m.Capabilities.MCPServers = nil
+	if got := persistentInstallText(plan, m, nil); strings.Contains(got, "It is not given") {
+		t.Errorf("a release with no servers:\n%s", got)
 	}
 }
 
