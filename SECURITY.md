@@ -24,5 +24,8 @@ Particularly interesting here:
 - **The frontend boundary** — anything from a registry (README, manifest,
   findings) rendered in the app without going through the sanitized path.
 
-Malicious content on a registry is reported to that registry (the report
-control on the agent page, or its abuse address), not here.
+Malicious content on a registry is reported to that registry, not here. For
+Agentry's hosted registry, email **abuse@secureagentry.net** with the
+QuickAgent's name and version, or post the report signed in, to
+`POST /api/v1/agents/{ns}/{name}/abuse-reports`. For a self-hosted one, write
+to the address its operator publishes.
