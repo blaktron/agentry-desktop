@@ -76,12 +76,12 @@ test("Library's rows are hidden elsewhere, and on a QuickAgent's page Library is
   assert.deepEqual(current(rs), []);
 });
 
-test("Plugins opens its landing, with Your computer beneath it, and Meeting notes only where this copy records", () => {
+test("Plugins opens its landing, with Your computer and Runhosts beneath it, and Meeting notes only where this copy records", () => {
   const without = rows({ page: "plugins" });
-  assert.deepEqual(labels(without), [...TOP.slice(0, 6), "Your computer", "Settings"]);
+  assert.deepEqual(labels(without), [...TOP.slice(0, 6), "Your computer", "Runhosts", "Settings"]);
   assert.deepEqual(current(without), ["Plugins"]);
   const withMeetings = rows({ page: "plugins", meetings: true });
-  assert.deepEqual(labels(withMeetings), [...TOP.slice(0, 6), "Meeting notes", "Your computer", "Settings"]);
+  assert.deepEqual(labels(withMeetings), [...TOP.slice(0, 6), "Meeting notes", "Your computer", "Runhosts", "Settings"]);
   const m = rows({ page: "meetings", meetings: true });
   assert.deepEqual(lit(m), ["Plugins", "Meeting notes"]);
   assert.deepEqual(current(m), ["Meeting notes"]);
@@ -90,6 +90,21 @@ test("Plugins opens its landing, with Your computer beneath it, and Meeting note
   assert.deepEqual(row(c, "plugins").children?.[0].target, { kind: "page", page: "computer" });
   // Elsewhere Plugins lists nothing beneath it.
   assert.deepEqual(labels(rows({ page: "home", meetings: true })), TOP);
+});
+
+test("Runhosts is a row under Plugins, and stays lit on a runhost's own page", () => {
+  const list = rows({ page: "runhosts" });
+  assert.deepEqual(lit(list), ["Plugins", "Runhosts"]);
+  assert.deepEqual(current(list), ["Runhosts"]);
+  assert.equal(row(list, "plugins").parent, true);
+  assert.deepEqual(row(list, "plugins").children?.at(-1)?.target, { kind: "page", page: "runhosts" });
+  // A runhost's page is beneath the Runhosts row: the row stays lit, and no
+  // row is the open page's own.
+  const one = rows({ page: "runhost" });
+  assert.deepEqual(labels(one), [...TOP.slice(0, 6), "Your computer", "Runhosts", "Settings"]);
+  assert.deepEqual(lit(one), ["Plugins", "Runhosts"]);
+  assert.deepEqual(current(one), []);
+  assert.equal(row(one, "plugins").parent, true);
 });
 
 test("Home stays lit on a run page", () => {

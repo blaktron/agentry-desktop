@@ -6,9 +6,9 @@
 // Build, a section that opens no page, with QuickAgent (and Validate beneath
 // it), Voice and Knowledge; Library, which opens what is installed, with
 // Installed, Browse and Publisher beneath it; Plugins, a landing of the
-// optional features, with Meeting notes (where this copy can record) and
-// Your computer beneath it; and Settings, which opens its landing and lists
-// every section beneath it.
+// optional features, with Meeting notes (where this copy can record), Your
+// computer and Runhosts beneath it; and Settings, which opens its landing
+// and lists every section beneath it.
 //
 // A group's rows show only while its landing or one of its pages is open,
 // the site's sub-menu convention, with two exceptions: the agents under
@@ -18,7 +18,7 @@
 
 // The pages a sidebar row can open or stay lit on: App's Route["page"],
 // spelled out here because App imports this file.
-export type NavPage = "home" | "agents" | "scheduled" | "run" | "library" | "browse" | "agent" | "persistent" | "plugins" | "meetings" | "computer" | "knowledge" | "voice" | "build" | "validate" | "publisher" | "settings" | "notifications";
+export type NavPage = "home" | "agents" | "scheduled" | "run" | "library" | "browse" | "agent" | "persistent" | "plugins" | "meetings" | "computer" | "runhosts" | "runhost" | "knowledge" | "voice" | "build" | "validate" | "publisher" | "settings" | "notifications";
 
 /** A persistent agent's entry, under Agents: the Assistant by the name the
  *  person gave it, with a dot for running or stopped. */
@@ -80,12 +80,14 @@ const LIBRARY: Item = {
   ],
 };
 // Plugins opens its landing; Meeting notes is listed only where this copy
-// records meetings.
+// records meetings. A runhost's own page is opened from the Runhosts page,
+// so Runhosts stays lit on it.
 const PLUGINS: Item = {
   label: "Plugins", page: "plugins",
   sub: [
     { label: "Meeting notes", page: "meetings", needsMeetings: true },
     { label: "Your computer", page: "computer" },
+    { label: "Runhosts", page: "runhosts", also: ["runhost"] },
   ],
 };
 
@@ -117,8 +119,9 @@ type Gates = { signedIn: boolean; meetings: boolean };
 function itemRow(item: Item, page: NavPage, g: Gates): NavRow {
   const sub = (item.sub ?? []).filter((s) => (!s.needsSignIn || g.signedIn) && (!s.needsMeetings || g.meetings));
   // A sub-item that opens the item's own page (Library's Installed) is the
-  // current one there, with the item lit above it.
-  const subOpen = sub.some((s) => s.page === page);
+  // current one there, with the item lit above it. A page a sub-item stays
+  // lit on keeps the item's rows shown as well.
+  const subOpen = sub.some((s) => s.page === page || (s.also?.includes(page) ?? false));
   const own = item.page === page;
   const row: NavRow = {
     key: item.key ?? item.page, label: item.label, target: { kind: "page", page: item.page },

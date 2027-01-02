@@ -120,7 +120,7 @@ func TestSettingsReadAnswersEverySectionAndAsksNothing(t *testing.T) {
 
 	_, runs := rig.read(t, "Runs")
 	for _, r := range runs {
-		if r.Section != "run-defaults" && r.Section != "runhosts" {
+		if r.Section != "run-defaults" {
 			t.Errorf("Runs lists %s from %s", r.ID, r.Section)
 		}
 	}
