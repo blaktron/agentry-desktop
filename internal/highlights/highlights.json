@@ -1,6 +1,14 @@
 {
   "versions": [
     {
+      "version": "0.7.62",
+      "highlights": [
+        "Runhosts is now under Plugins, with a page for each runhost: its state, sign-ins, schedules, agents and Unsafe Mode.",
+        "Settings → Runs → Where to run says when a runhost is the default, and links to Plugins → Runhosts.",
+        "Home's Runhost card and Get started open the page of the runhost your runs go to."
+      ]
+    },
+    {
       "version": "0.7.61",
       "highlights": [
         "A run that is refused or stops early says why in a sentence, on its card and in the runs list.",
