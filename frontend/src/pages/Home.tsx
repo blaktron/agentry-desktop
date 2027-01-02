@@ -92,7 +92,7 @@ export type HomeOpen = {
   persistentAgent: (name: string) => void;
   provider: () => void;
   // The shortcuts and Get started: Build's Describe it, the pack creator,
-  // the Knowledge page, Writing Voice, the setup wizard, Settings →
+  // the Knowledge page, Writing Voice, the setup wizard, Plugins →
   // Runhosts, and the AI Review key in Settings → Provider.
   draft: () => void;
   createKnowledge: (place: KnowledgePlace) => void;

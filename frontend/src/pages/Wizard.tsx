@@ -846,7 +846,7 @@ function RemoteDoneStep({ runhost, onBack, onFinish }: { runhost: app.RunhostVie
       <div className="wizard-body">
         <h1>{runhost.name} is ready</h1>
         <p className="page-sub">
-          Runs go to {runhost.name} unless a run&apos;s setup says otherwise. Settings → Runs → Runhosts shows its state, signs it
+          Runs go to {runhost.name} unless a run&apos;s setup says otherwise. Plugins → Runhosts shows its state, signs it
           in to another plan, turns its Unsafe Mode on or off, and removes it.
         </p>
         <ErrorBox error={error} />

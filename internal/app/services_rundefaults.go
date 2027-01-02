@@ -28,7 +28,7 @@ type RunDefaultsView struct {
 	// Where is settings.RunWhereHere or settings.RunWhereAgentry.
 	Where string `json:"where"`
 	// Runhost names the remote runhost runs go to by default, when one is
-	// (Settings → Runs → Runhosts); Where is then "here".
+	// (its page under Plugins → Runhosts); Where is then "here".
 	Runhost string `json:"runhost,omitempty"`
 	// OutputDir is the saved output folder, "" for none.
 	OutputDir string `json:"outputDir,omitempty"`
@@ -107,7 +107,7 @@ func (s *SettingsAPI) SetMalwareCheck(on bool) (*RunDefaultsView, error) {
 // two words; anything else is refused and the file is left as it was.
 func (s *SettingsAPI) SetRunWhere(where string) (*RunDefaultsView, error) {
 	if where != settings.RunWhereHere && where != settings.RunWhereAgentry {
-		return nil, fmt.Errorf("where to run is %q or %q, not %q; a runhost is made the default in Settings → Runs → Runhosts", settings.RunWhereHere, settings.RunWhereAgentry, where)
+		return nil, fmt.Errorf("where to run is %q or %q, not %q; a runhost is made the default on its page in Plugins → Runhosts", settings.RunWhereHere, settings.RunWhereAgentry, where)
 	}
 	member := managedsettings.WhereLocal
 	if where == settings.RunWhereAgentry {

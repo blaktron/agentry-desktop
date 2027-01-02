@@ -41,6 +41,7 @@ import BugReportDialog from "./pages/BugReportDialog";
 import Settings, { SECTIONS, SETTINGS_FOR, settingsPlace, SettingsPart, SettingsSection } from "./pages/Settings";
 import Agents from "./pages/Agents";
 import Plugins from "./pages/Plugins";
+import { RunhostPage, RunhostsPage } from "./pages/Runhosts";
 import ComputerUse from "./pages/ComputerUse";
 import Wizard, { WizardOutcome } from "./pages/Wizard";
 import { skippedItems, type SkippedItem } from "./firstRun";
@@ -88,6 +89,10 @@ export type Route =
   | { page: "meetings" }
   // Your computer: the applications agents may use on this computer.
   | { page: "computer" }
+  // Runhosts: the person's own servers that run their QuickAgents.
+  | { page: "runhosts" }
+  // A runhost's page, by the name this computer calls it.
+  | { page: "runhost"; name: string }
   // A run Recent runs lists, as a page: read by its id, from the history Go
   // keeps (local) or the registry (hosted).
   | { page: "run"; source: RunPageSource; id: string; registry?: string; back?: "home" | "scheduled" | "notifications" }
@@ -341,7 +346,7 @@ export default function App() {
     readSettings();
     AppVersion().then(setVersion).catch(() => {});
     // After an update of the app, each runhost is brought to the CLI it now
-    // carries; Settings → Runs → Runhosts shows how each went.
+    // carries; each runhost's page says how its own went.
     RunhostsAPI.PostUpdate().catch(() => {});
   }, [readSettings]);
 
@@ -600,7 +605,7 @@ export default function App() {
                   knowledge: () => nav({ page: "knowledge" }),
                   voice: () => nav({ page: "voice" }),
                   setup: () => setShowWizard(true),
-                  runhosts: () => nav({ page: "settings", ...SETTINGS_FOR.homeRunhosts }),
+                  runhosts: () => nav({ page: "runhosts" }),
                   reviewKey: () => nav({ page: "settings", ...SETTINGS_FOR.reviewKey }),
                 }}
               />
@@ -638,6 +643,8 @@ export default function App() {
             {route.page === "plugins" && <Plugins onOpen={(page) => nav({ page })} />}
             {route.page === "meetings" && <MeetingNotes />}
             {route.page === "computer" && <ComputerUse />}
+            {route.page === "runhosts" && <RunhostsPage onOpen={(name) => nav({ page: "runhost", name })} />}
+            {route.page === "runhost" && <RunhostPage key={route.name} name={route.name} onBack={() => nav({ page: "runhosts" })} />}
             {route.page === "notifications" && <Notifications registry={registry} onOpen={openNotice} />}
             {route.page === "browse" && (
               // Browse takes its query only when it mounts, so the key gives
@@ -730,6 +737,7 @@ export default function App() {
                 section={route.section}
                 part={route.part}
                 onOpen={(section, part) => nav({ page: "settings", section, part })}
+                onOpenRunhosts={() => nav({ page: "runhosts" })}
               />
             )}
           </Recover>

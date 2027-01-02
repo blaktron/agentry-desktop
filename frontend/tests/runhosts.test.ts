@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { runhostNameProblem, runhostOf, signInWords, unsafeModeWords, updateWords } from "../src/runhosts.ts";
+import { reachedWords, runhostAddress, runhostNameProblem, runhostOf, runhostsCardStatus, signInWords, unsafeModeWords, updateWords } from "../src/runhosts.ts";
 
 test("a runhost's name follows the CLI's rule", () => {
   for (const ok of ["lab", "a", "build-01", "x".repeat(32)]) assert.equal(runhostNameProblem(ok), "", ok);
@@ -35,4 +35,25 @@ test("a runhost's last update says what happened and when the person must act", 
   const admin = updateWords({ at: "t", updated: false, needsAttention: ["its doctor reports a failed check: agentry runhost add lab … repairs it"] });
   assert.ok(admin.attention && admin.line.startsWith("Needs attention: its doctor"));
   assert.ok(updateWords({ at: "t", updated: false, problem: "no route to host" }).attention);
+});
+
+test("the Runhosts card says how many runhosts this computer has, and the default", () => {
+  assert.equal(runhostsCardStatus([]), "Not set up.");
+  assert.equal(runhostsCardStatus([{ name: "lab", default: false }]), "1 runhost.");
+  assert.equal(runhostsCardStatus([{ name: "lab", default: false }, { name: "edge", default: true }]), "2 runhosts; runs go to edge by default.");
+});
+
+test("a runhost's address names its port only when it is not SSH's own", () => {
+  assert.equal(runhostAddress({ host: "server.example.com", port: 22 }), "server.example.com");
+  assert.equal(runhostAddress({ host: "server.example.com", port: 0 }), "server.example.com");
+  assert.equal(runhostAddress({ host: "203.0.113.10", port: 2222 }), "203.0.113.10:2222");
+});
+
+test("a runhost's line says whether it answers, what runs there and what waits", () => {
+  assert.equal(reachedWords(null), "Checking it…");
+  assert.equal(reachedWords({ reachable: true, running: 0, waiting: 0 }), "Reached over this computer's key.");
+  assert.equal(reachedWords({ reachable: true, running: 1, waiting: 2 }), "Reached over this computer's key; 1 running; 2 waiting to be collected.");
+  assert.equal(reachedWords({ reachable: false, problem: "connection timed out", running: 0, waiting: 0 }), "Not reached: connection timed out");
+  assert.equal(reachedWords({ reachable: false, running: 0, waiting: 0 }), "Not reached: it did not answer");
+  assert.equal(reachedWords(null, "no key for lab"), "Not reached: no key for lab");
 });

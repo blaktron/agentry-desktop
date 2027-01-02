@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { app } from "../bindings";
 
-const { providerStatus } = await import("../src/pages/Settings.tsx");
+const { providerStatus, runDefaultsStatus } = await import("../src/pages/Settings.tsx");
 
 const setup = (s: Partial<app.SetupStatusView>) => ({ policyExists: true, providerSetUp: true, provider: "anthropic", model: "claude-sonnet-5-5", ...s }) as app.SetupStatusView;
 const noKey = { stored: false, envSet: false, envName: "AGENTRY_JEV_API_KEY" } as unknown as app.JevKeyView;
@@ -30,4 +30,12 @@ test("runs paid with the account's credits say so", () => {
 test("each half stands alone when the other's read failed", () => {
   assert.equal(providerStatus(null, noKey), "No AI Review key.");
   assert.equal(providerStatus(setup({ providerSetUp: false }), noKey), "No provider chosen yet · No AI Review key.");
+});
+
+const defaults = (d: Partial<app.RunDefaultsView>) => ({ timeoutSeconds: 900, maxTurns: 60, where: "here", chatIdleTimeoutSeconds: 0, builtinNoLimit: false, unsafeMode: false, ...d }) as app.RunDefaultsView;
+
+test("the Runs card says where runs go: this computer, In Agentry, or the runhost that is the default", () => {
+  assert.match(runDefaultsStatus(defaults({}), null), /^Runs stop after 15 minutes, on this computer\./);
+  assert.match(runDefaultsStatus(defaults({ where: "agentry" }), null), /, In Agentry where it is offered\./);
+  assert.match(runDefaultsStatus(defaults({ runhost: "lab" }), null), /, on your runhost lab\./);
 });

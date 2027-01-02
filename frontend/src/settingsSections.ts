@@ -9,8 +9,8 @@
 //   Models and keys  the saved models runs use and the providers that pay
 //                    for them, the harness that drives them, and the
 //                    person's own service keys
-//   Runs             how runs behave, where they go (runhosts included), what
-//                    they keep and the container engine they use
+//   Runs             how runs behave, where they go, what they keep and the
+//                    container engine they use
 //   Connections      the sign-ins to MCP servers and the destinations a run
 //                    may send its result to: every outside service this
 //                    computer keeps credentials for
@@ -22,7 +22,8 @@
 //   Licences
 //
 // The persistent agents are managed on the Agents page, Meeting notes on its
-// own page, and the applications and computer use on Plugins → Your computer.
+// own page, the applications and computer use on Plugins → Your computer,
+// and the runhosts on Plugins → Runhosts.
 
 export type SettingsSection = "account" | "report-design" | "provider" | "run-defaults" | "connections" | "updates" | "home" | "licences";
 
@@ -32,7 +33,7 @@ export type SettingsPart =
   | "profile" | "subscription" | "account-voice" | "registries" | "add-registry"
   | "library" | "design-editor" | "design-preview" | "design-images"
   | "models" | "harness" | "ai-review-key" | "web-search" | "hybrid-analysis-key"
-  | "budgets" | "chats" | "runs-at-once" | "where" | "runhosts" | "output" | "deliverables" | "history" | "voice" | "unsafe" | "malware" | "docker" | "images"
+  | "budgets" | "chats" | "runs-at-once" | "where" | "output" | "deliverables" | "history" | "voice" | "unsafe" | "malware" | "docker" | "images"
   | "connections" | "own-clients" | "destinations"
   | "desktop" | "quickagents" | "coding-tools"
   | "theme" | "accessibility" | "home-agent" | "home-cards" | "pins" | "reset-home";
@@ -70,11 +71,11 @@ export const SECTIONS: SectionMeta[] = [
   },
   {
     id: "run-defaults", title: "Runs",
-    sentence: "How long a run may take and when a chat ends, how many run at once, where runs go (your runhosts included), where their files land and are sent, which runs are remembered, Unsafe Mode, and the container engine runs on this computer use.",
+    sentence: "How long a run may take and when a chat ends, how many run at once, where runs go, where their files land and are sent, which runs are remembered, Unsafe Mode, and the container engine runs on this computer use.",
     parts: [
       { id: "budgets", label: "Timeout and turns" }, { id: "chats", label: "Chat idle timeout" },
       { id: "runs-at-once", label: "Runs at once" }, { id: "where", label: "Where to run" },
-      { id: "runhosts", label: "Runhosts" }, { id: "output", label: "Output folder" }, { id: "deliverables", label: "Deliverables" },
+      { id: "output", label: "Output folder" }, { id: "deliverables", label: "Deliverables" },
       { id: "history", label: "Recent runs" }, { id: "unsafe", label: "Unsafe Mode" }, { id: "malware", label: "Malware check" },
       { id: "docker", label: "Container engine" }, { id: "images", label: "Container images" }, { id: "voice", label: "Writing Voice" },
     ],
@@ -136,8 +137,6 @@ export const SETTINGS_FOR = {
   reviewKey: { section: "provider", part: "ai-review-key" },
   // the sidebar's Unsafe Mode badge
   unsafeMode: { section: "run-defaults", part: "unsafe" },
-  // Home's Runhost card, and Get started's runhost rows
-  homeRunhosts: { section: "run-defaults", part: "runhosts" },
   // Home's Main card's "Set up a model" link
   mainModel: { section: "provider", part: "models" },
 } satisfies Record<string, { section: SettingsSection; part?: SettingsPart }>;
@@ -148,7 +147,8 @@ export type SettingsPlace =
   | { page: "settings"; section: SettingsSection; part?: SettingsPart }
   | { page: "agents" }
   | { page: "meetings" }
-  | { page: "computer" };
+  | { page: "computer" }
+  | { page: "runhosts" };
 
 // The sections an older app, a notification kept from one, or the
 // Assistant may still name, and what holds their settings now.
@@ -156,20 +156,28 @@ const MOVED: Record<string, SettingsPlace> = {
   profile: { page: "settings", section: "account", part: "profile" },
   registry: { page: "settings", section: "account", part: "registries" },
   "coding-agents": { page: "settings", section: "updates", part: "coding-tools" },
-  runhosts: { page: "settings", section: "run-defaults", part: "runhosts" },
+  runhosts: { page: "runhosts" },
   destinations: { page: "settings", section: "connections", part: "destinations" },
   "persistent-agents": { page: "agents" },
   "meeting-notes": { page: "meetings" },
   "your-computer": { page: "computer" },
 };
 
+// The parts that left a section of today's for a page of their own, as
+// "<section>/<part>".
+const MOVED_PARTS: Record<string, SettingsPlace> = {
+  "run-defaults/runhosts": { page: "runhosts" },
+};
+
 /** Where a link naming a Settings section, and maybe a part of it, opens.
- *  A section of today's opens with the part it names, if any; a former
- *  section's name opens what holds it now, at the part the link named when
- *  that part is still there. Null for a name Settings never had. */
+ *  A section of today's opens with the part it names, if any, unless that
+ *  part moved to a page of its own, which opens instead; a former section's
+ *  name opens what holds it now, at the part the link named when that part
+ *  is still there. Null for a name Settings never had. */
 export function settingsPlace(section: string | undefined, part?: string): SettingsPlace | null {
   if (!section) return null;
   const now = SECTIONS.find((s) => s.id === section);
+  if (now && part && MOVED_PARTS[`${now.id}/${part}`]) return MOVED_PARTS[`${now.id}/${part}`];
   if (now) return part ? { page: "settings", section: now.id, part: part as SettingsPart } : { page: "settings", section: now.id };
   const moved = MOVED[section];
   if (!moved) return null;

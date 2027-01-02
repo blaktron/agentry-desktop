@@ -39,8 +39,6 @@ import { homeStatus } from "../homeCards";
 import { settingsLine as deliverablesLine } from "../deliverables";
 import { ConnectionsSettings, connectionsStatus } from "./SettingsConnections";
 import { DestinationsSettings, destinationsStatus } from "./SettingsDestinations";
-import { RunhostsSettings } from "./Runhosts";
-import * as RunhostsAPI from "../../bindings/github.com/blaktron/agentry-desktop/internal/app/runhostsapi";
 import { LicencesSettings } from "./SettingsLicences";
 import { asSentence, signInLabel, signInLine, twoSignIns, type SignInKind } from "../signIns";
 import { rejectedLine } from "../signInState";
@@ -58,7 +56,7 @@ export { SECTIONS, SETTINGS_FOR, sectionTitle, settingsPlace } from "../settings
 export type { SettingsPart, SettingsPlace, SettingsSection } from "../settingsSections";
 
 export default function Settings({
-  settings, activeRegistry, onChanged, onSelectRegistry, onRunSetup, section, part, onOpen,
+  settings, activeRegistry, onChanged, onSelectRegistry, onRunSetup, section, part, onOpen, onOpenRunhosts,
 }: {
   settings: app.SettingsView | null;
   activeRegistry: string;
@@ -73,6 +71,9 @@ export default function Settings({
   part?: SettingsPart;
   // Opens a section (and a part of it), or the landing with none.
   onOpen: (section?: SettingsSection, part?: SettingsPart) => void;
+  // Opens Plugins → Runhosts, which Where to run links. Optional so the page
+  // renders without the App shell; the link is then left out.
+  onOpenRunhosts?: () => void;
 }) {
   // A part named by a link is scrolled to once its section has rendered, and
   // followed while the section's own reads fill it in;
@@ -133,7 +134,7 @@ export default function Settings({
       )}
       {section === "run-defaults" && (
         <>
-          <RunDefaultsSettings onChanged={onChanged} runhosts={<RunhostsSettings />} />
+          <RunDefaultsSettings onChanged={onChanged} onOpenRunhosts={onOpenRunhosts} />
           <PartSection id="voice" title="Writing Voice"><VoiceSwitch registry={activeRegistry} place="here" /></PartSection>
         </>
       )}
@@ -193,16 +194,7 @@ type Statuses = {
   home?: app.HomeLayoutView | null;
   connections?: app.KeptConnectionsView | null;
   destinations?: destinations.Status | null;
-  runhosts?: app.RunhostView[] | null;
 };
-
-// runhostsStatus is the runhosts' part of the Runs card's line: how many,
-// and the default.
-function runhostsStatus(list: app.RunhostView[]): string {
-  if (list.length === 0) return "No runhosts yet.";
-  const def = list.find((r) => r.default);
-  return `${list.length === 1 ? "1 runhost" : `${list.length} runhosts`}${def ? `; runs go to ${def.name} by default` : ""}.`;
-}
 
 function SettingsLanding({ settings, activeRegistry, onRunSetup, onOpen }: {
   settings: app.SettingsView;
@@ -224,7 +216,6 @@ function SettingsLanding({ settings, activeRegistry, onRunSetup, onOpen }: {
     // the line, not the landing.
     Promise.resolve().then(() => RunAPI.Connections()).then(put("connections")).catch(() => put("connections")(null));
     Promise.resolve().then(() => DestinationsAPI.List()).then(put("destinations")).catch(() => put("destinations")(null));
-    Promise.resolve().then(() => RunhostsAPI.List()).then(put("runhosts")).catch(() => put("runhosts")(null));
     return () => { live = false; };
   }, []);
 
@@ -235,7 +226,7 @@ function SettingsLanding({ settings, activeRegistry, onRunSetup, onOpen }: {
     account: registryStatus(settings, activeRegistry),
     "report-design": null,
     updates: joined(st.update && updateStatus(st.update), st.coding && codingStatus(st.coding)),
-    "run-defaults": joined(st.defaults && runDefaultsStatus(st.defaults, st.setup ?? null), st.runhosts && runhostsStatus(st.runhosts)),
+    "run-defaults": st.defaults ? runDefaultsStatus(st.defaults, st.setup ?? null) : null,
     provider: st.setup || st.jev ? providerStatus(st.setup ?? null, st.jev ?? null) : null,
     connections: joined(st.connections && connectionsStatus(st.connections), st.destinations && destinationsStatus(st.destinations)),
     home: st.home ? homeStatus(st.home) : null,
@@ -318,11 +309,11 @@ export function codingStatus(v: app.CodingAgentsView): string {
 // The Run defaults card's line: the timeout and where runs go, the built-in
 // agents' switch when it is on, and Docker when it is what stands in the way.
 export function runDefaultsStatus(d: app.RunDefaultsView, s: app.SetupStatusView | null): string {
-  const where = d.where === "agentry" ? "In Agentry where it is offered" : "on this computer";
+  const where = d.runhost ? `on your runhost ${d.runhost}` : d.where === "agentry" ? "In Agentry where it is offered" : "on this computer";
   const builtins = d.builtinNoLimit ? " The built-in agents have no time or turn limit here." : "";
   const unsafe = d.unsafeMode ? " Unsafe Mode is on." : d.unsafeLock ? ` ${unsafeLockStatus(d.unsafeLock)}` : "";
   const line = `Runs stop after ${fmtDuration(d.timeoutSeconds)}, ${where}.${builtins} ${chatLimitLine(d.chatIdleTimeoutSeconds)}${unsafe}`;
-  return s && !s.dockerOk && d.where !== "agentry" ? `${line} The container engine is not ready yet.` : line;
+  return s && !s.dockerOk && d.where !== "agentry" && !d.runhost ? `${line} The container engine is not ready yet.` : line;
 }
 
 // historyLine says what the run history holds.
@@ -379,9 +370,9 @@ export function providerStatus(s: app.SetupStatusView | null, k: app.JevKeyView 
 // dialog and pulls the image before it reads on. The built-in agents' switch
 // (on by default) sits with the timeout and turns it lifts, for drafts, builds,
 // reviews and voices on this computer.
-// runhosts: the Runhosts part, drawn after Where to run since a runhost is
-// one more place runs go.
-function RunDefaultsSettings({ onChanged, runhosts }: { onChanged: () => Promise<unknown>; runhosts?: React.ReactNode }) {
+// onOpenRunhosts: opens Plugins → Runhosts, which Where to run links, a
+// runhost being one more place runs go.
+function RunDefaultsSettings({ onChanged, onOpenRunhosts }: { onChanged: () => Promise<unknown>; onOpenRunhosts?: () => void }) {
   const [setup, setSetup] = useState<app.SetupStatusView | null>(null);
   const [defaults, setDefaults] = useState<app.RunDefaultsView | null>(null);
   const [timeoutText, setTimeoutText] = useState("");
@@ -607,7 +598,9 @@ function RunDefaultsSettings({ onChanged, runhosts }: { onChanged: () => Promise
               <div className="row" style={{ gap: 14 }}>
                 {([["here", PLACES.local], ["agentry", PLACES.cloud]] as [RunWhere, string][]).map(([w, label]) => (
                   <label key={w} className="check-row" style={{ margin: 0 }}>
-                    <input type="radio" name="run-where" checked={defaults.where === w} disabled={busy || !whereAllowed(managedRows, w)}
+                    {/* Neither is chosen while a runhost is the default, so
+                        choosing one here takes the default back. */}
+                    <input type="radio" name="run-where" checked={!defaults.runhost && defaults.where === w} disabled={busy || !whereAllowed(managedRows, w)}
                       onChange={() => act(() => SettingsAPI.SetRunWhere(w))} />
                     <span>{label}</span>
                   </label>
@@ -618,9 +611,16 @@ function RunDefaultsSettings({ onChanged, runhosts }: { onChanged: () => Promise
                 offered for a QuickAgent, it starts on this computer and says why. A run In Agentry still shows the credits
                 it holds before you start it, and every consent is asked on every run.
               </p>
+              <p className="small" style={{ marginBottom: 0 }} data-where-runhosts>
+                {defaults.runhost
+                  ? `Runs go to your runhost ${defaults.runhost} by default. Choose This computer or In Agentry above to change that.`
+                  : "A runhost, a server of yours, is one more place runs can go."}{" "}
+                {onOpenRunhosts
+                  ? <>Your runhosts are in <Button variant="link" onClick={onOpenRunhosts} data-open-runhosts>Plugins → Runhosts</Button>.</>
+                  : "Your runhosts are in Plugins → Runhosts."}
+              </p>
             </Card>
           </PartSection>
-          {runhosts}
           <PartSection id="output" title="Output folder">
             <Card>
               <div className="row">

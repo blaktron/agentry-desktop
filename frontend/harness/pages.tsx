@@ -66,6 +66,13 @@ const meetingAPI = {
   SetKeepAudio: async (on: boolean) => meetingChange({ keepAudio: on })(),
 };
 
+// ?runhosts=lab has one runhost, lab, which answers: signed in to Claude,
+// a credits token, a schedule and a persistent agent; ?runhosts=down has lab
+// not answering; ?runhosts=default has runs going to lab by default;
+// ?runhosts=none has no runhost. Plugins' Runhosts card, the Runhosts page
+// and lab's own page are drawn from it.
+const harnessRunhosts = new URLSearchParams(window.location.search).get("runhosts");
+
 // Settings → Models (?settings=provider): four saved models on three
 // providers, the default starred, a schedule on one and an agent on
 // another. #models-key-missing has Anthropic's key gone; #models-signin
@@ -2004,6 +2011,38 @@ if (window.location.hash === "#status-refused") {
   g.go.app.HomeAPI.Layout = refuse;
   g.go.app.RunAPI.Connections = refuse;
 }
+if (harnessRunhosts) {
+  const down = harnessRunhosts === "down";
+  let labDefault = harnessRunhosts === "default";
+  let labUnsafe = false;
+  const labModels = [{ id: "c1", name: "Qwen", provider: "custom-home-gpu", model: "qwen3", default: true, kind: "no-key" }];
+  const lab = () => ({
+    name: "lab", host: "203.0.113.20", port: 2222, fingerprint: "SHA256:u1Xc3GZk0t7mT0q8m2b4S1yQn5wq1hJ3bq9fW2rZ0aE", owner: "chris", cliVersion: "0.7.78", os: "Debian 13", arch: "amd64",
+    addedAt: "2026-11-01T09:00:00Z", signIns: [{ vendor: "claude", label: "chris@example.com" }], credits: "runhost lab", default: labDefault, linkedHere: true,
+    update: { at: "2026-12-30T09:00:00Z", from: "0.7.77", to: "0.7.78", updated: true },
+    models: labModels.map(({ id, name, provider, model, default: d }) => ({ id, name, provider, model, default: d })),
+  });
+  g.go.app.RunhostsAPI = {
+    List: async () => (harnessRunhosts === "none" ? [] : [lab()]),
+    Status: async () => (down
+      ? { reachable: false, problem: "dial tcp 203.0.113.20:2222: connect: connection timed out", sameVersion: false, unsafeMode: false, running: 0, waiting: 0 }
+      : { reachable: true, cliVersion: "0.7.78", sameVersion: true, unsafeMode: labUnsafe, running: 1, waiting: 2 }),
+    Store: async () => ({ releases: 1, signIns: ["claude"], sealed: true, schedules: [
+      { id: "s1", name: "weekly-report", ref: "acme/report@1.2.0", next: "2026-11-09T09:00:00Z", keeps: "its task and one key", runs: 3, model: "c1" },
+    ] }),
+    Agents: async () => [
+      { name: "assistant", title: "Assistant", state: "running", model: { id: "c1", name: "Qwen", model: "qwen3" } },
+      { name: "helper", title: "Agentry Helper", state: "", desktopOnly: true },
+    ],
+    Models: async (name: string) => ({ runhost: name, default: "c1", max: 10, models: labModels }),
+    SetDefault: async () => { labDefault = true; },
+    SetUnsafeMode: async (_name: string, on: boolean) => { labUnsafe = on; },
+    Unpair: async () => { document.body.dataset.runhost = "unpaired"; },
+    Remove: async () => { document.body.dataset.runhost = "removed"; },
+    ChooseAdminKeyFile: async () => "/home/chris/.ssh/id_ed25519",
+    Cancel: async () => {},
+  };
+}
 // Settings → Models' "Available on" (#models-runhost): one runhost, lab.
 if (modelsHash === "#models-runhost") {
   g.go.app.RunhostsAPI = {
@@ -2088,6 +2127,7 @@ import Settings, { SECTIONS, SETTINGS_FOR, SettingsPart, SettingsSection } from 
 import MeetingNotes from "../src/pages/MeetingNotes";
 import Agents from "../src/pages/Agents";
 import Plugins from "../src/pages/Plugins";
+import { RunhostPage, RunhostsPage } from "../src/pages/Runhosts";
 import ComputerUse from "../src/pages/ComputerUse";
 import { isRemote, serverHosts, serverKeys, serverRef } from "../src/remoteServers";
 
@@ -2200,7 +2240,8 @@ function SettingsPreview() {
       {/* ?active=anon makes the anonymous registry the active one: the
           landing then has no Profile card. */}
       <Settings settings={settingsView as any} activeRegistry={q.get("active") === "anon" ? "http://agentry:8080" : REG} onChanged={async () => settingsView as any} onSelectRegistry={() => {}}
-        onRunSetup={() => {}} section={at.section} part={at.part} onOpen={(section, part) => setAt({ section, part })} />
+        onRunSetup={() => {}} section={at.section} part={at.part} onOpen={(section, part) => setAt({ section, part })}
+        onOpenRunhosts={() => { document.body.dataset.open = "runhosts"; }} />
       <div className="harness-deeplinks muted small" style={{ marginTop: 24 }}>
         Deep links (harness only):{" "}
         {Object.entries(SETTINGS_FOR).map(([name, to]) => (
@@ -2279,6 +2320,12 @@ const render = () => createRoot(document.getElementById("root")!).render(
     <div data-preview="agents"><Shell active="agents"><Agents registry={REG} onOpenAgent={(name) => { document.body.dataset.open = `persistent:${name}`; }} /></Shell></div>
     <div data-preview="plugins"><Shell active="plugins"><Plugins onOpen={(page) => { document.body.dataset.open = page; }} /></Shell></div>
     <div data-preview="computer"><Shell active="computer"><ComputerUse /></Shell></div>
+    {/* Plugins → Runhosts and lab's own page: what a card, Unpair and the
+        way back open is marked on the body (data-open) for a shot to see. */}
+    {harnessRunhosts && <div data-preview="runhosts"><Shell active="runhosts"><RunhostsPage onOpen={(name) => { document.body.dataset.open = `runhost:${name}`; }} /></Shell></div>}
+    {harnessRunhosts && harnessRunhosts !== "none" && (
+      <div data-preview="runhost"><Shell active="runhost"><RunhostPage name="lab" onBack={() => { document.body.dataset.open = "runhosts"; }} /></Shell></div>
+    )}
     <div data-preview="persistent"><Shell active="persistent"><div style={{ height: 640, display: "flex", flexDirection: "column" }}><PersistentAgentPage name="assistant" registry={REG} onOpenRun={(id) => { document.body.dataset.open = `run:${id}`; }} /></div></Shell></div>
     {/* Room below the last preview, so a deep link to a part near the end of
         a Settings page can still be scrolled to the top of the view and a

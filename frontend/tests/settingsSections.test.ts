@@ -31,11 +31,22 @@ test("a former section opens what holds it now", () => {
   assert.deepEqual(settingsPlace("registry"), { page: "settings", section: "account", part: "registries" });
   assert.deepEqual(settingsPlace("registry", "add-registry"), { page: "settings", section: "account", part: "add-registry" });
   assert.deepEqual(settingsPlace("coding-agents"), { page: "settings", section: "updates", part: "coding-tools" });
-  assert.deepEqual(settingsPlace("runhosts", "runhosts"), { page: "settings", section: "run-defaults", part: "runhosts" });
   assert.deepEqual(settingsPlace("destinations"), { page: "settings", section: "connections", part: "destinations" });
   assert.deepEqual(settingsPlace("persistent-agents"), { page: "agents" });
   assert.deepEqual(settingsPlace("meeting-notes"), { page: "meetings" });
   assert.deepEqual(settingsPlace("your-computer", "using"), { page: "computer" });
+  assert.deepEqual(settingsPlace("runhosts"), { page: "runhosts" });
+  assert.deepEqual(settingsPlace("runhosts", "runhosts"), { page: "runhosts" });
+});
+
+test("Runs keeps Where to run and has no Runhosts part; a link to the part it had opens Plugins' Runhosts page", () => {
+  const runs = SECTIONS.find((s) => s.id === "run-defaults")!;
+  assert.ok(runs.parts.some((p) => p.id === "where"));
+  assert.ok(!runs.parts.some((p) => (p.id as string) === "runhosts"));
+  assert.ok(!/runhost/i.test(runs.sentence), runs.sentence);
+  assert.deepEqual(settingsPlace("run-defaults", "runhosts"), { page: "runhosts" });
+  // The section's other parts open as before.
+  assert.deepEqual(settingsPlace("run-defaults", "where"), { page: "settings", section: "run-defaults", part: "where" });
 });
 
 test("a name Settings never had opens nothing", () => {
