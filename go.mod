@@ -6,7 +6,7 @@ require (
 	aead.dev/minisign v0.4.0
 	git.sr.ht/~jackmordaunt/go-toast/v2 v2.0.3
 	github.com/Masterminds/semver/v3 v3.5.0
-	github.com/blaktron/agentry v0.7.22
+	github.com/blaktron/agentry v0.7.23
 	github.com/blaktron/agentry-cli v0.7.78
 	github.com/boombuler/barcode v1.2.0
 	github.com/godbus/dbus/v5 v5.2.4
