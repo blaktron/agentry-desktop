@@ -11003,7 +11003,7 @@ export class RunDefaultsView {
 
     /**
      * Runhost names the remote runhost runs go to by default, when one is
-     * (Settings → Runs → Runhosts); Where is then "here".
+     * (its page under Plugins → Runhosts); Where is then "here".
      */
     "runhost"?: string;
 

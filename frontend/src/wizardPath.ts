@@ -68,7 +68,8 @@ export function cloudOpen(registries: { url: string; hasToken: boolean }[], acti
 // Where each path leaves Settings → Runs → Where to run, written
 // through the same SetRunWhere that page uses, so the choice still means
 // something after the wizard closes. Remote's runhost is made the default by
-// its Done step, through Settings → Runs → Runhosts' own call.
+// its Done step, through the call a runhost's page makes for Run here by
+// default.
 export function runWhereFor(path: Exclude<WizardPath, "remote">): "here" | "agentry" {
   return path === "cloud" ? "agentry" : "here";
 }

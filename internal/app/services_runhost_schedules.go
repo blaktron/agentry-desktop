@@ -1,8 +1,8 @@
 package app
 
-// A runhost's schedules from the app: Settings → Runs → Runhosts lists what each
-// runhost's store keeps (never a value), moves a schedule there to another of
-// the runhost's saved models and removes one; and
+// A runhost's schedules from the app: its page under Plugins → Runhosts lists
+// what the runhost's store keeps (never a value), moves a schedule there to
+// another of the runhost's saved models and removes one; and
 // CollectSchedules, which the app calls at its start and then while it runs,
 // opens each finished run of a runhost schedule into the output folder and
 // the run history, so Home shows it as any run.

@@ -2,9 +2,10 @@ import * as app from "../../../bindings/github.com/blaktron/agentry-desktop/inte
 import { CardFrame, CouldNotRead } from "../../cards";
 
 // Home's Runhost card: the runhost runs go to, whether it answers, its
-// model sign-ins and what is running there. The card opens Settings →
-// Runhosts. Its reads are the ones that page makes: the list this computer
-// keeps, and one status call to the runhost.
+// model sign-ins and what is running there. The card opens the runhost's
+// page, or Plugins → Runhosts when there is none. Its reads are the ones
+// that page makes: the list this computer keeps, and one status call to the
+// runhost.
 export function RunhostCard({ runhost, named, status, error, statusError, onRetry, onOpen }: {
   // The runhost Where to run names, or the default one; null while the list
   // is read, or when there is none.
@@ -29,7 +30,7 @@ export function RunhostCard({ runhost, named, status, error, statusError, onRetr
           : `Asking ${runhost.name}…`
       : named
         ? `Your runs go to ${named}, which is not set up on this computer.`
-        : "No runhost is set up. Settings → Runs → Runhosts sets one up on a server of yours.";
+        : "No runhost is set up. Plugins → Runhosts sets one up on a server of yours.";
   return (
     <CardFrame title="Runhost" onOpen={onOpen} className="home-card" status={line}>
       {runhost && (

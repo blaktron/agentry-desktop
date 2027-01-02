@@ -21,11 +21,34 @@ export function signInWords(vendor: "claude" | "chatgpt" | "copilot"): { title: 
   }
 }
 
-/** What a runhost's Unsafe Mode setting means, as its Settings card says. */
+/** What a runhost's Unsafe Mode setting means, as its page says. */
 export function unsafeModeWords(on: boolean): string {
   return on
     ? "on. Every run on this runhost installs a release's declared commands from the Unsafe Mode image, without the command catalogue."
     : "off. A release's declared commands must be in the runhost's command catalogue.";
+}
+
+/** A runhost's address as it is shown: the server, and its SSH port when it
+ *  is not 22. */
+export function runhostAddress(r: { host: string; port?: number }): string {
+  return r.port && r.port !== 22 ? `${r.host}:${r.port}` : r.host;
+}
+
+/** Whether a runhost answers, from one status call: null while it is asked,
+ *  error when the call itself failed. */
+export function reachedWords(status: { reachable: boolean; problem?: string; running: number; waiting: number } | null, error?: string | null): string {
+  if (error) return `Not reached: ${error}`;
+  if (!status) return "Checking it…";
+  if (!status.reachable) return `Not reached: ${status.problem || "it did not answer"}`;
+  return `Reached over this computer's key${status.running ? `; ${status.running} running` : ""}${status.waiting ? `; ${status.waiting} waiting to be collected` : ""}.`;
+}
+
+/** The status line of Plugins' Runhosts card: how many runhosts this
+ *  computer has, and the one runs go to by default. */
+export function runhostsCardStatus(list: { name: string; default: boolean }[]): string {
+  if (list.length === 0) return "Not set up.";
+  const def = list.find((r) => r.default);
+  return `${list.length === 1 ? "1 runhost" : `${list.length} runhosts`}${def ? `; runs go to ${def.name} by default` : ""}.`;
 }
 
 /** The runhost a run-defaults value names, "" for none. */
@@ -45,7 +68,7 @@ export type RunhostUpdate = {
   problem?: string;
 };
 
-/** What a runhost's Settings card says of its last update: the sentence, and
+/** What a runhost's page says of its last update: the sentence, and
  *  whether the person has something to do ("attention"). */
 export function updateWords(u: RunhostUpdate | undefined | null): { line: string; attention: boolean } {
   if (!u) return { line: "", attention: false };

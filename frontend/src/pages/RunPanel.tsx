@@ -555,7 +555,7 @@ export default function RunPanel({
   // person has chosen; a run already attached chose for itself.
   useEffect(() => {
     if (modeChosen.current || initialMode || !profile) return;
-    // A runhost made the default (Settings → Runs → Runhosts) is where an
+    // A runhost made the default (its page under Plugins → Runhosts) is where an
     // autonomous run starts, when it is still paired.
     if (defaults?.runhost && !runhostLockedOut && runhosts.some((r) => r.name === defaults.runhost) && (profile.modes ?? []).includes("autonomous")) {
       if (mode !== "runhost:" + defaults.runhost) setMode("runhost:" + defaults.runhost);

@@ -968,7 +968,7 @@ var settingsSections = []struct {
 	{"report-design", "Settings → Report design", []string{"report design"}, true},
 	{"provider", "Settings → Models and keys", []string{"models and keys", "provider", "provider settings", "model", "keys"}, true},
 	{"run-defaults", "Settings → Runs", []string{"runs", "run defaults"}, true},
-	{"runhosts", "Settings → Runs → Runhosts", []string{"runhosts"}, false},
+	{"runhosts", "Plugins → Runhosts", []string{"runhosts", "runhost", "remote runhosts", "runs → runhosts"}, false},
 	{"connections", "Settings → Connections", []string{"connections"}, true},
 	{"destinations", "Settings → Connections → Destinations", []string{"destinations"}, false},
 	{"updates", "Settings → Updates and installs", []string{"updates and installs", "updates", "update settings"}, true},

@@ -1076,7 +1076,7 @@ var errRegistryUnread = fmt.Errorf("the registry did not answer this read; the p
 var errNotSignedIn = fmt.Errorf("the person is not signed in to the default registry, which keeps this setting")
 
 // sectionParent is the section a part of Settings is shown in, or "" for a
-// section of its own: Runhosts is in Runs, Registries in Account.
+// section of its own: Destinations is in Connections, Registries in Account.
 func sectionParent(id string) string {
 	var title string
 	for _, s := range settingsSections {

@@ -1,15 +1,17 @@
 // Plugins: the optional features of Agentry Desktop, a card each, drawn
 // like Settings' landing: the whole card opens the feature's page, with one
 // sentence and a status line. Meeting notes says why it is not offered where
-// this copy cannot record.
+// this copy cannot record, and Runhosts says how many this computer has.
 import { useEffect, useState } from "react";
 import * as MeetingAPI from "../../bindings/github.com/blaktron/agentry-desktop/internal/app/meetingapi";
+import * as RunhostsAPI from "../../bindings/github.com/blaktron/agentry-desktop/internal/app/runhostsapi";
 import type * as app from "../../bindings/github.com/blaktron/agentry-desktop/internal/app/models";
 import { PageHeader } from "../ui";
 import { meetingNotesStatus } from "../meetingNotes";
 import { asSentence } from "../signIns";
+import { runhostsCardStatus } from "../runhosts";
 
-export type PluginPage = "meetings" | "computer";
+export type PluginPage = "meetings" | "computer" | "runhosts";
 
 export default function Plugins({ onOpen }: { onOpen: (page: PluginPage) => void }) {
   // Unread, the Meeting notes card shows without a line; a failed read
@@ -18,6 +20,15 @@ export default function Plugins({ onOpen }: { onOpen: (page: PluginPage) => void
   useEffect(() => {
     let live = true;
     Promise.resolve().then(() => MeetingAPI.Status()).then((v) => { if (live) setMeetings(v); }).catch(() => undefined);
+    return () => { live = false; };
+  }, []);
+  // The runhosts this computer keeps a record of, read from its own files:
+  // no runhost is asked anything here. Unread, or a failed read, the card
+  // shows without a line.
+  const [runhosts, setRunhosts] = useState<app.RunhostView[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    Promise.resolve().then(() => RunhostsAPI.List()).then((v) => { if (live) setRunhosts(v ?? []); }).catch(() => undefined);
     return () => { live = false; };
   }, []);
 
@@ -33,6 +44,11 @@ export default function Plugins({ onOpen }: { onOpen: (page: PluginPage) => void
       page: "computer", title: "Your computer",
       sentence: "The applications on this computer agents may use, each approved by you for its MCP server, its windows or both, computer use, and the runs using your computer now or that used it.",
       status: null,
+    },
+    {
+      page: "runhosts", title: "Runhosts",
+      sentence: "Linux servers of yours that run your QuickAgents: set one up over SSH or pair this computer with one, and open each for its state, its model sign-ins and credits, Unsafe Mode, its schedules and its persistent agents.",
+      status: runhosts ? runhostsCardStatus(runhosts) : null,
     },
   ];
 
