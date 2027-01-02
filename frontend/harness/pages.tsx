@@ -69,8 +69,9 @@ const meetingAPI = {
 // ?runhosts=lab has one runhost, lab, which answers: signed in to Claude,
 // a credits token, a schedule and a persistent agent; ?runhosts=down has lab
 // not answering; ?runhosts=default has runs going to lab by default;
-// ?runhosts=none has no runhost. Plugins' Runhosts card, the Runhosts page
-// and lab's own page are drawn from it.
+// ?runhosts=locked has an organization's lock on where runs may go that
+// leaves runhosts out; ?runhosts=none has no runhost. Plugins' Runhosts
+// card, the Runhosts page and lab's own page are drawn from it.
 const harnessRunhosts = new URLSearchParams(window.location.search).get("runhosts");
 
 // Settings → Models (?settings=provider): four saved models on three
@@ -2042,6 +2043,9 @@ if (harnessRunhosts) {
     ChooseAdminKeyFile: async () => "/home/chris/.ssh/id_ed25519",
     Cancel: async () => {},
   };
+  if (harnessRunhosts === "locked") {
+    g.go.app.SettingsAPI.ManagedRows = async () => [{ id: "run.where", state: "locked", value: '["local","hosted"]', organization: "acme", applied: true }];
+  }
 }
 // Settings → Models' "Available on" (#models-runhost): one runhost, lab.
 if (modelsHash === "#models-runhost") {
@@ -2268,7 +2272,7 @@ function HomePreview() {
         runHistory: mark("run-history"), deliverables: mark("deliverables"), settings: mark("home-settings"), scheduled: mark("scheduled"), meetings: mark("meetings"),
         persistentAgents: mark("persistent-agents"), provider: mark("provider"),
         draft: mark("draft"), createKnowledge: (place) => { document.body.dataset.open = `create-knowledge:${place}`; }, knowledge: mark("knowledge"),
-        voice: mark("voice"), setup: mark("setup"), runhosts: mark("runhosts"), reviewKey: mark("review-key"),
+        voice: mark("voice"), setup: mark("setup"), runhosts: (name) => { document.body.dataset.open = name ? `runhost:${name}` : "runhosts"; }, reviewKey: mark("review-key"),
         persistentAgent: (name) => { document.body.dataset.open = `persistent:${name}`; },
         runAgent: (reg, ns, name) => { document.body.dataset.open = `run-agent:${reg}/${ns}/${name}`; },
         run: (row) => { document.body.dataset.open = `run:${row.source}/${row.id}`; },

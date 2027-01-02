@@ -605,7 +605,7 @@ export default function App() {
                   knowledge: () => nav({ page: "knowledge" }),
                   voice: () => nav({ page: "voice" }),
                   setup: () => setShowWizard(true),
-                  runhosts: () => nav({ page: "runhosts" }),
+                  runhosts: (name) => nav(name ? { page: "runhost", name } : { page: "runhosts" }),
                   reviewKey: () => nav({ page: "settings", ...SETTINGS_FOR.reviewKey }),
                 }}
               />

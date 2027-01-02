@@ -163,7 +163,7 @@ const MOVED: Record<string, SettingsPlace> = {
   "your-computer": { page: "computer" },
 };
 
-// The parts that left a section of today's for a page of their own, as
+// The parts a link may name that open a page of their own, as
 // "<section>/<part>".
 const MOVED_PARTS: Record<string, SettingsPlace> = {
   "run-defaults/runhosts": { page: "runhosts" },
@@ -171,7 +171,7 @@ const MOVED_PARTS: Record<string, SettingsPlace> = {
 
 /** Where a link naming a Settings section, and maybe a part of it, opens.
  *  A section of today's opens with the part it names, if any, unless that
- *  part moved to a page of its own, which opens instead; a former section's
+ *  part is one that opens a page of its own; a former section's
  *  name opens what holds it now, at the part the link named when that part
  *  is still there. Null for a name Settings never had. */
 export function settingsPlace(section: string | undefined, part?: string): SettingsPlace | null {

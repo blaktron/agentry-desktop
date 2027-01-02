@@ -313,7 +313,7 @@ export function runDefaultsStatus(d: app.RunDefaultsView, s: app.SetupStatusView
   const builtins = d.builtinNoLimit ? " The built-in agents have no time or turn limit here." : "";
   const unsafe = d.unsafeMode ? " Unsafe Mode is on." : d.unsafeLock ? ` ${unsafeLockStatus(d.unsafeLock)}` : "";
   const line = `Runs stop after ${fmtDuration(d.timeoutSeconds)}, ${where}.${builtins} ${chatLimitLine(d.chatIdleTimeoutSeconds)}${unsafe}`;
-  return s && !s.dockerOk && d.where !== "agentry" && !d.runhost ? `${line} The container engine is not ready yet.` : line;
+  return s && !s.dockerOk && d.where !== "agentry" ? `${line} The container engine is not ready yet.` : line;
 }
 
 // historyLine says what the run history holds.

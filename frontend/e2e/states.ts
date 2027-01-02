@@ -13,7 +13,7 @@ export const STATES: string[] = [
   "/index.html",
   "/pages.html",
   ...SETTINGS.map((s) => `/pages.html?settings=${s}`),
-  "/pages.html?runhosts=lab", "/pages.html?runhosts=down", "/pages.html?runhosts=none",
+  "/pages.html?runhosts=lab", "/pages.html?runhosts=down", "/pages.html?runhosts=locked", "/pages.html?runhosts=none",
   "/modals.html#runpanel", "/modals.html#runpanel-hosted", "/modals.html#runpanel-keys", "/modals.html#runpanel-file-intake",
   "/modals.html#runpanel-step-files", "/modals.html#runpanel-step-tools", "/modals.html#runpanel-step-details", "/modals.html#runpanel-step-review",
   "/modals.html#runpanel-schedule",

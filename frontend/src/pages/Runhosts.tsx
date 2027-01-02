@@ -327,7 +327,7 @@ export function RunhostsPage({ onOpen }: { onOpen: (name: string) => void }) {
               CLI than this app&apos;s is then updated to it.
             </p>
           )}
-          <RunhostServerForm pair={adding === "pair"} onAdded={(v) => { setAdding(null); onOpen(v.name); }} />
+          <RunhostServerForm pair={adding === "pair"} onAdded={() => { setAdding(null); load(); }} />
           <p className="row"><Button onClick={() => setAdding(null)}>Close</Button></p>
         </Card>
       )}
@@ -353,12 +353,18 @@ function RunhostRow({ runhost, onOpen }: { runhost: app.RunhostView; onOpen: () 
         <strong className="mono">{runhost.name}</strong>
       </button>
       <p className="muted small">
-        {runhostAddress(runhost)} · {runhost.os || "Linux"} · CLI {status?.cliVersion || runhost.cliVersion}
+        {runhostAddress(runhost)} · {runhostSystem(runhost, status).join(" · ")}
         {runhost.default && " · Runs go here by default"}
       </p>
       <p className="small settings-card-status" role="status">{reachedWords(status, problem)}</p>
     </div>
   );
+}
+
+/** A runhost's system and the CLI it runs, as the status call says it or as
+ *  this computer last recorded it. */
+function runhostSystem(runhost: app.RunhostView, status: app.RunhostStatusView | null): [string, string] {
+  return [runhost.os || "Linux", `CLI ${status?.cliVersion || runhost.cliVersion}`];
 }
 
 // The sections of a runhost's page, each under the anchor runhost-part-<id>.
@@ -373,10 +379,21 @@ function PartSection({ id, title, children }: { id: RunhostPart; title: string; 
   );
 }
 
-/** A runhost's own page, by the name this computer calls it. One action
- *  runs at a time; what it says, and how it ended, shows in the section it
- *  was started from. Unpairing and removing it go back to the Runhosts page. */
+/** A runhost's own page, by the name this computer calls it. One of the
+ *  page's own actions runs at a time; what it says, and how it ended, shows
+ *  in the section it was started from. Unpairing and removing it go back to
+ *  the Runhosts page, when this page is still the one shown. */
 export function RunhostPage({ name, onBack }: { name: string; onBack: () => void }) {
+  const managedRows = useManagedRows();
+  // A lock on where runs may go that leaves out runhosts stops Run here by
+  // default.
+  const places = lockedMembers(rowOf(managedRows, "run.where"));
+  const runhostsBarred = !!places && !places.includes("runhost");
+  // Whether the page is still shown: a removal can outlast it, and must not
+  // then move the person from wherever they went.
+  const shown = useRef(true);
+  useEffect(() => { shown.current = true; return () => { shown.current = false; }; }, []);
+  const leave = () => { if (shown.current) onBack(); };
   // undefined until this computer's runhosts are read; null when none has
   // the name.
   const [runhost, setRunhost] = useState<app.RunhostView | null | undefined>(undefined);
@@ -401,20 +418,24 @@ export function RunhostPage({ name, onBack }: { name: string; onBack: () => void
       .catch((e) => { if (live) { setRunhost(null); setReadError(String(e)); } });
     return () => { live = false; };
   }, [name]);
+  // A status call that fails leaves no earlier answer standing.
   const refresh = () => RunhostsAPI.Status(name)
     .then((v) => { setStatus(v); setStatusError(null); })
-    .catch((e) => setStatusError(String(e)));
+    .catch((e) => { setStatus(null); setStatusError(String(e)); });
   const known = !!runhost;
   useEffect(() => { if (known) refresh(); }, [name, known]);
 
-  // Runs one action from a section: its narration, its note and its error
-  // show there.
-  async function act(part: RunhostPart, f: () => Promise<void>) {
-    setBusy(part);
+  // An action starts in a section: what the runhost's calls say from then
+  // on, the action's note and its error show there.
+  const startFrom = (part: RunhostPart) => {
     setAt(part);
     setError(null);
     setNote(null);
     clear();
+  };
+  async function act(part: RunhostPart, f: () => Promise<void>) {
+    setBusy(part);
+    startFrom(part);
     try {
       await f();
     } catch (e) {
@@ -423,7 +444,9 @@ export function RunhostPage({ name, onBack }: { name: string; onBack: () => void
       setBusy(null);
     }
   }
-  const said = (part: RunhostPart) => at === part && (
+  // What is said with no action started from this page (an update after the
+  // app's own, a schedule's run collected) shows in the overview.
+  const said = (part: RunhostPart) => (at ?? "overview") === part && (
     <>
       <Narration lines={lines} />
       {note && <Notice tone="ok">{note}</Notice>}
@@ -463,10 +486,12 @@ export function RunhostPage({ name, onBack }: { name: string; onBack: () => void
 
   const update = updateWords(runhost.update as RunhostUpdate | undefined);
   const behind = !!status?.reachable && !status.sameVersion;
+  // What a section that asks the runhost shows until it answers.
+  const notReached = <p className="muted small" style={{ margin: 0 }}>Shown once {runhost.name} answers.</p>;
   return (
     <div data-page="runhost" data-runhost-page={runhost.name}>
       {back}
-      <PageHeader title={runhost.name} sub={`A runhost on ${runhostAddress(runhost)}: ${runhost.os || "Linux"}, CLI ${status?.cliVersion || runhost.cliVersion}.`} />
+      <PageHeader title={runhost.name} sub={`A runhost on ${runhostAddress(runhost)}: ${runhostSystem(runhost, status).join(", ")}.`} />
 
       <PartSection id="overview" title="Overview">
         <Card>
@@ -476,7 +501,7 @@ export function RunhostPage({ name, onBack }: { name: string; onBack: () => void
               <span data-runhost-linked> Linked to this computer: its agents&apos; use of the applications on this computer is answered by this app while it runs.</span>
             )}
           </p>
-          <p className="small" role="status" data-runhost-reached={status ? (status.reachable ? "yes" : "no") : "asking"}>
+          <p className="small" role="status" data-runhost-reached={statusError ? "no" : status ? (status.reachable ? "yes" : "no") : "asking"}>
             {reachedWords(status, statusError)}
             {behind && " It runs another CLI version than this app: a run on it waits for its update."}
           </p>
@@ -499,6 +524,7 @@ export function RunhostPage({ name, onBack }: { name: string; onBack: () => void
 
       <PartSection id="default" title="Where runs go">
         <Card>
+          <ManagedNotes rows={managedRows} part="runhosts" />
           {runhost.default ? (
             <p className="small" style={{ margin: 0 }} data-runhost-default="yes">
               Runs go to {runhost.name} unless a run&apos;s setup says otherwise. Settings → Runs → Where to run sends them to
@@ -507,7 +533,7 @@ export function RunhostPage({ name, onBack }: { name: string; onBack: () => void
           ) : (
             <p className="small" style={{ margin: 0 }} data-runhost-default="no">
               Runs go here only when a run&apos;s setup names {runhost.name}.{" "}
-              <Button disabled={!!busy} busy={busy === "default"} onClick={() => act("default", async () => {
+              <Button disabled={!!busy || runhostsBarred} busy={busy === "default"} onClick={() => act("default", async () => {
                 await RunhostsAPI.SetDefault(runhost.name);
                 setRunhost({ ...runhost, default: true } as app.RunhostView);
               })}>Run here by default</Button>
@@ -533,7 +559,7 @@ export function RunhostPage({ name, onBack }: { name: string; onBack: () => void
                 {status.unsafeMode ? "Turn it off" : "Turn it on"}<Said>: Unsafe Mode</Said>
               </Button>
             </p>
-          ) : <p className="muted small" style={{ margin: 0 }}>Shown once {runhost.name} answers.</p>}
+          ) : notReached}
           {(asking === "unsafe-on" || asking === "unsafe-off") && adminCard(asking === "unsafe-on" ? "Turn Unsafe Mode on" : "Turn Unsafe Mode off", false, () => act("unsafe", async () => {
             const on = asking === "unsafe-on";
             await RunhostsAPI.SetUnsafeMode(runhost.name, on, toAdmin(admin));
@@ -547,13 +573,15 @@ export function RunhostPage({ name, onBack }: { name: string; onBack: () => void
 
       <PartSection id="schedules" title="Schedules">
         <Card>
-          {status?.reachable ? <RunhostSchedules name={runhost.name} /> : <p className="muted small" style={{ margin: 0 }}>Shown once {runhost.name} answers.</p>}
+          {status?.reachable ? <RunhostSchedules name={runhost.name} onAct={() => startFrom("schedules")} /> : notReached}
+          {said("schedules")}
         </Card>
       </PartSection>
 
       <PartSection id="agents" title="Persistent agents">
         <Card>
-          {status?.reachable ? <RunhostAgents name={runhost.name} /> : <p className="muted small" style={{ margin: 0 }}>Shown once {runhost.name} answers.</p>}
+          {status?.reachable ? <RunhostAgents name={runhost.name} onAct={() => startFrom("agents")} /> : notReached}
+          {said("agents")}
         </Card>
       </PartSection>
 
@@ -565,12 +593,12 @@ export function RunhostPage({ name, onBack }: { name: string; onBack: () => void
           </p>
           <p className="row">
             <Button disabled={!!busy} busy={busy === "leave" && asking !== "remove"} data-runhost-unpair
-              onClick={() => act("leave", async () => { await RunhostsAPI.Unpair(runhost.name); onBack(); })}>Unpair<Said> this computer from {runhost.name}</Said></Button>
+              onClick={() => act("leave", async () => { await RunhostsAPI.Unpair(runhost.name); leave(); })}>Unpair<Said> this computer from {runhost.name}</Said></Button>
             <Button variant="danger" disabled={!!busy} data-runhost-remove onClick={() => { setAdmin(blankAdmin); setAsking("remove"); }}>Remove<Said> {runhost.name}</Said></Button>
           </p>
           {asking === "remove" && adminCard("Remove it", true, () => act("leave", async () => {
             await RunhostsAPI.Remove(runhost.name, toAdmin(admin), false, false);
-            onBack();
+            leave();
           }))}
           {said("leave")}
         </Card>
@@ -583,7 +611,7 @@ export function RunhostPage({ name, onBack }: { name: string; onBack: () => void
  *  one's next run and what it keeps there, never a value; its Model list,
  *  which moves it to another saved model the runhost holds from its next
  *  run; and Remove, which takes it off the runhost with everything it kept. */
-function RunhostSchedules({ name }: { name: string }) {
+function RunhostSchedules({ name, onAct }: { name: string; onAct?: () => void }) {
   const [store, setStore] = useState<app.RunhostStoreView | null>(null);
   const { models } = useRunhostModels(name);
   const [busy, setBusy] = useState(false);
@@ -594,6 +622,7 @@ function RunhostSchedules({ name }: { name: string }) {
   const act = async (f: () => Promise<void>) => {
     setBusy(true);
     setError(null);
+    onAct?.();
     try {
       await f();
     } catch (e) {
@@ -602,7 +631,7 @@ function RunhostSchedules({ name }: { name: string }) {
       setBusy(false);
     }
   };
-  if (!store) return error ? <ErrorBox error={error} /> : null;
+  if (!store) return error ? <ErrorBox error={error} /> : <p className="muted small" style={{ margin: 0 }}>Asking {name} for its schedules…</p>;
   return (
     <div className="small" data-runhost-schedules={name}>
       <p style={{ marginTop: 0, marginBottom: 4 }}>
@@ -654,7 +683,7 @@ function RunhostSchedules({ name }: { name: string }) {
  *  here through the runhost's run key. A model change is taken at its next
  *  turn there. What one would be given for the first time there is asked in
  *  a native dialog. Agentry Helper stays on this computer. */
-function RunhostAgents({ name }: { name: string }) {
+function RunhostAgents({ name, onAct }: { name: string; onAct?: () => void }) {
   const [agents, setAgents] = useState<app.RunhostAgentView[] | null>(null);
   const { models, error: modelsError } = useRunhostModels(name, agents);
   const [busy, setBusy] = useState<string | null>(null);
@@ -668,6 +697,7 @@ function RunhostAgents({ name }: { name: string }) {
   const act = async (agent: string, f: () => Promise<app.RunhostAgentView[] | null>) => {
     setBusy(agent);
     setError(null);
+    onAct?.();
     try {
       const v = await f();
       if (v) setAgents(v);
@@ -681,6 +711,7 @@ function RunhostAgents({ name }: { name: string }) {
     setBusy(agent);
     setError(null);
     setReply(null);
+    onAct?.();
     try {
       setReply(await RunhostsAPI.SendAgent(name, agent, text));
       setText("");
@@ -691,7 +722,7 @@ function RunhostAgents({ name }: { name: string }) {
     }
   };
   if (error && !agents) return <ErrorBox error={error} />;
-  if (!agents) return null;
+  if (!agents) return <p className="muted small" style={{ margin: 0 }}>Asking {name} for its agents…</p>;
   return (
     <div className="small" data-runhost-agents={name}>
       <p style={{ marginTop: 0, marginBottom: 4 }}>

@@ -99,7 +99,8 @@ export type HomeOpen = {
   knowledge: () => void;
   voice: () => void;
   setup: () => void;
-  runhosts: () => void;
+  // name: the runhost whose page to open; none opens the Runhosts page.
+  runhosts: (name?: string) => void;
   reviewKey: () => void;
 };
 
@@ -301,7 +302,7 @@ export default function Home({ registry, settings, open, banner, now: nowProp }:
   const act: Record<GetStartedAction, () => void> = {
     provider: open.provider,
     reviewKey: open.reviewKey,
-    runhosts: open.runhosts,
+    runhosts: () => open.runhosts(runhost?.name),
     signIn: open.signIn,
     topUp: () => { SettingsAPI.OpenTopUp(registry).catch(() => {}); },
     run: openRun,
@@ -380,7 +381,7 @@ export default function Home({ registry, settings, open, banner, now: nowProp }:
     "get-started": () => <GetStartedCard rows={getStarted} onAction={(a) => act[a]()} onOpen={open.setup} />,
     runhost: () => (
       <RunhostCard runhost={runhost} named={runhost ? "" : named} status={runhostStatus.value} error={runhosts.error}
-        statusError={runhostStatus.error} onRetry={retry("runhost")} onOpen={open.runhosts} />
+        statusError={runhostStatus.error} onRetry={retry("runhost")} onOpen={() => open.runhosts(runhost?.name)} />
     ),
     knowledge: () => <KnowledgeCard list={packs.value} error={packs.error} onRetry={retry("packs")} onOpen={open.knowledge} onCreate={createKnowledge} />,
     learn: () => <LearnCard />,

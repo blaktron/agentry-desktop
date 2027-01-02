@@ -39,7 +39,7 @@ test("a former section opens what holds it now", () => {
   assert.deepEqual(settingsPlace("runhosts", "runhosts"), { page: "runhosts" });
 });
 
-test("Runs keeps Where to run and has no Runhosts part; a link to the part it had opens Plugins' Runhosts page", () => {
+test("Runs has Where to run and no Runhosts part, and a link naming run-defaults/runhosts opens the Runhosts page", () => {
   const runs = SECTIONS.find((s) => s.id === "run-defaults")!;
   assert.ok(runs.parts.some((p) => p.id === "where"));
   assert.ok(!runs.parts.some((p) => (p.id as string) === "runhosts"));

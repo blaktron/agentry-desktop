@@ -1,6 +1,6 @@
 // Plugins → Runhosts: the card on Plugins, the Runhosts page, a runhost's
-// own page in sections, and Settings → Runs, which keeps Where to run and
-// links to the page.
+// own page in sections, and the link to them from Settings → Runs → Where
+// to run.
 import { renderHarness, report, violations, window } from "./a11y.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -58,7 +58,7 @@ test("Set up a runhost and Pair open the server form on the page", async () => {
   assert.equal(page.querySelector("[data-runhost-form]"), null);
 });
 
-test("a runhost's page holds, in sections, everything its card held", () => {
+test("a runhost's page has a section for its state, where runs go, its sign-ins and credits, Unsafe Mode, its schedules, its agents, and unpairing and removing it", () => {
   const page = doc.querySelector('[data-preview="runhost"] [data-page="runhost"]');
   assert.ok(page, "no page for lab");
   assert.equal(text(page.querySelector("h1")), "lab");
@@ -103,8 +103,18 @@ test("Remove asks for the server's admin sign-in in its own section, and Unpair 
   await settle(() => (part.querySelector("[data-runhost-remove]") as HTMLButtonElement).click());
   assert.match(text(part), /Removing lab takes Agentry off 203\.0\.113\.20 with its admin sign-in\./);
   assert.ok(part.querySelector('input[aria-label="Admin account"]'));
+  // What is typed for one action is gone when the form is closed.
+  const account = part.querySelector<HTMLInputElement>('input[aria-label="Admin account"]')!;
+  await settle(() => {
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!.call(account, "root");
+    account.dispatchEvent(new window.Event("input", { bubbles: true }));
+  });
+  assert.equal(part.querySelector<HTMLInputElement>('input[aria-label="Admin account"]')?.value, "root");
   await settle(() => [...part.querySelectorAll("button")].find((b) => text(b) === "Cancel")!.click());
   assert.equal(part.querySelector('input[aria-label="Admin account"]'), null);
+  await settle(() => (part.querySelector("[data-runhost-remove]") as HTMLButtonElement).click());
+  assert.equal(part.querySelector<HTMLInputElement>('input[aria-label="Admin account"]')?.value, "");
+  await settle(() => [...part.querySelectorAll("button")].find((b) => text(b) === "Cancel")!.click());
   delete doc.body.dataset.open;
   await settle(() => (part.querySelector("[data-runhost-unpair]") as HTMLButtonElement).click());
   assert.equal(doc.body.dataset.runhost, "unpaired");
